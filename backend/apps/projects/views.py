@@ -19,6 +19,7 @@ from apps.accounts.permissions import (
     UpdateAndPhotoPermission,
 )
 from apps.attendance.models import DailyAttendance
+from apps.notifications.service import set_current_actor
 from apps.notifications.telegram import notify_comment_created, notify_project_update
 
 from .filters import ProjectFilter, ProjectUpdateFilter, TaskFilter
@@ -175,13 +176,23 @@ class ProjectViewSet(viewsets.ModelViewSet):
     ]
 
     def get_queryset(self):
+        set_current_actor(self.request.user)
         return _visible_projects_for_user(self.request.user)
 
     def perform_create(self, serializer):
+        set_current_actor(self.request.user)
         lead = serializer.validated_data.get("lead_engineer")
         if lead is None and self.request.user.role in {User.Role.ENGINEER, User.Role.ADMIN}:
             lead = self.request.user
         serializer.save(created_by=self.request.user, lead_engineer=lead)
+
+    def perform_update(self, serializer):
+        set_current_actor(self.request.user)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        set_current_actor(self.request.user)
+        instance.delete()
 
 
 class ProjectTasksListCreateView(generics.ListCreateAPIView):
@@ -211,6 +222,7 @@ class ProjectTasksListCreateView(generics.ListCreateAPIView):
         )
 
     def create(self, request, *args, **kwargs):
+        set_current_actor(request.user)
         project = self.get_project()
         client_uuid = _parse_optional_uuid(request.data.get("client_uuid"))
         if client_uuid:
@@ -254,6 +266,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     ordering_fields = ["order", "due_date", "status", "stage", "id"]
 
     def get_queryset(self):
+        set_current_actor(self.request.user)
         visible_projects = _visible_projects_for_user(self.request.user)
         return (
             Task.objects.filter(project__in=visible_projects)
@@ -301,6 +314,7 @@ class ProjectUpdateViewSet(viewsets.ModelViewSet):
     ordering_fields = ["happened_at", "created_at"]
 
     def get_queryset(self):
+        set_current_actor(self.request.user)
         visible_projects = _visible_projects_for_user(self.request.user)
         return (
             ProjectUpdate.objects.filter(project__in=visible_projects)

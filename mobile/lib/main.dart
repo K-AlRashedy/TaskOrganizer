@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/app_preferences.dart';
 import 'core/config/app_router.dart';
 import 'core/l10n/generated/app_localizations.dart';
+import 'core/notifications/notification_service.dart';
 import 'core/sync/sync_engine.dart';
 import 'core/theme/app_theme.dart';
 
@@ -23,15 +24,42 @@ Future<void> main() async {
   );
 }
 
-class IndustrialProjectsApp extends ConsumerWidget {
+class IndustrialProjectsApp extends ConsumerStatefulWidget {
   const IndustrialProjectsApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<IndustrialProjectsApp> createState() =>
+      _IndustrialProjectsAppState();
+}
+
+class _IndustrialProjectsAppState extends ConsumerState<IndustrialProjectsApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(notificationCenterProvider.notifier).onAppResumed();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final prefs = ref.watch(appPreferencesProvider);
     final router = ref.watch(appRouterProvider);
-    // Keep background SyncEngine mounted for the full lifetime of the app
+    // Keep background SyncEngine & Live NotificationCenter mounted for full app lifetime
     ref.watch(syncEngineProvider);
+    ref.watch(notificationCenterProvider);
 
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,

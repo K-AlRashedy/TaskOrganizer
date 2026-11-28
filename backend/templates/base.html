@@ -321,6 +321,102 @@
             <span x-cloak x-show="darkMode" class="inline-flex"><i data-lucide="sun" class="w-4 h-4 text-amber-400"></i></span>
           </button>
 
+          <!-- Real-Time Notification Bell & Dropdown -->
+          <div class="relative" @click.outside="notifOpen = false">
+            <button
+              type="button"
+              @click="toggleNotifPanel()"
+              class="relative h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111827] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+              title="{% if is_rtl %}الإشعارات{% else %}Notifications{% endif %}"
+            >
+              <i data-lucide="bell" class="w-4 h-4"></i>
+              <span
+                x-cloak
+                x-show="unreadCount > 0"
+                x-text="unreadCount > 99 ? '99+' : unreadCount"
+                class="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold inline-flex items-center justify-center ring-2 ring-white dark:ring-[#111827] tabular-nums"
+              ></span>
+            </button>
+
+            <div
+              x-cloak
+              x-show="notifOpen"
+              x-transition:enter="transition ease-out duration-150"
+              x-transition:enter-start="opacity-0 scale-95"
+              x-transition:enter-end="opacity-100 scale-100"
+              x-transition:leave="transition ease-in duration-100"
+              x-transition:leave-start="opacity-100 scale-100"
+              x-transition:leave-end="opacity-0 scale-95"
+              class="absolute end-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-elevated overflow-hidden z-50"
+            >
+              <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-bold text-slate-900 dark:text-white">{% if is_rtl %}الإشعارات المباشرة{% else %}Live Notifications{% endif %}</span>
+                  <span x-show="unreadCount > 0" x-text="unreadCount" class="px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[10px] font-bold tabular-nums"></span>
+                </div>
+                <button
+                  type="button"
+                  x-show="unreadCount > 0"
+                  @click="markAllRead()"
+                  class="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  {% if is_rtl %}تحديد الكل كمقروء{% else %}Mark all read{% endif %}
+                </button>
+              </div>
+
+              <!-- Optional 1-click Browser Desktop Notification Permission Prompt -->
+              <template x-if="notifPerm === 'default'">
+                <div class="px-4 py-2.5 bg-blue-50/80 dark:bg-blue-500/10 border-b border-blue-100 dark:border-blue-500/20 flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-medium text-blue-800 dark:text-blue-300">
+                    {% if is_rtl %}فعّل تنبيهات سطح المكتب لاستقبال الإشعارات حتى في الخلفية{% else %}Enable desktop alerts even when tab is minimized{% endif %}
+                  </span>
+                  <button
+                    type="button"
+                    @click="requestDesktopNotif()"
+                    class="shrink-0 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition"
+                  >
+                    {% if is_rtl %}تفعيل{% else %}Enable{% endif %}
+                  </button>
+                </div>
+              </template>
+
+              <div class="max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+                <template x-if="notifications.length === 0">
+                  <div class="py-10 px-6 text-center">
+                    <div class="mx-auto h-10 w-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-2">
+                      <i data-lucide="bell-off" class="w-4 h-4"></i>
+                    </div>
+                    <p class="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      {% if is_rtl %}لا توجد إشعارات حتى الآن{% else %}No notifications yet{% endif %}
+                    </p>
+                  </div>
+                </template>
+                <template x-for="n in notifications" :key="n.id">
+                  <a
+                    :href="n.link_url || '/dashboard/'"
+                    @click="markAllRead()"
+                    class="block px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                    :class="!n.is_read ? 'bg-blue-50/40 dark:bg-blue-500/[0.06]' : ''"
+                  >
+                    <div class="flex items-start gap-2.5">
+                      <span
+                        class="mt-1.5 h-2 w-2 rounded-full shrink-0"
+                        :class="notifDotClass(n.event_type, n.is_read)"
+                      ></span>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs font-bold text-slate-900 dark:text-white truncate" x-text="uiLang === 'ar' ? n.title_ar : n.title_en"></span>
+                          <span class="text-[10px] text-slate-400 shrink-0 tabular-nums" x-text="formatNotifTime(n.created_at)"></span>
+                        </div>
+                        <p class="mt-0.5 text-[11.5px] text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed" x-text="uiLang === 'ar' ? n.body_ar : n.body_en"></p>
+                      </div>
+                    </div>
+                  </a>
+                </template>
+              </div>
+            </div>
+          </div>
+
           <!-- User Avatar Dropdown -->
           <div class="relative" x-data="{ open: false }">
             <button
@@ -593,13 +689,18 @@
         x-transition:leave="transition ease-in duration-150"
         x-transition:leave-start="opacity-100"
         x-transition:leave-end="opacity-0"
-        class="pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#0F172A] dark:bg-white text-white dark:text-[#0F172A] text-xs font-semibold shadow-elevated border border-white/10 dark:border-slate-200"
+        @click="toast.linkUrl ? (window.location.href = toast.linkUrl) : null"
+        :class="toast.linkUrl ? 'cursor-pointer hover:ring-2 hover:ring-blue-500/40' : ''"
+        class="pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-2xl bg-[#0F172A] dark:bg-white text-white dark:text-[#0F172A] text-xs font-semibold shadow-elevated border border-white/10 dark:border-slate-200 transition"
       >
         <span
-          class="h-2 w-2 rounded-full shrink-0"
-          :class="toast.level.includes('warning') || toast.level.includes('error') ? 'bg-amber-400' : 'bg-emerald-400'"
+          class="mt-1 h-2 w-2 rounded-full shrink-0"
+          :class="toast.level.includes('warning') || toast.level.includes('error') ? 'bg-amber-400' : (toast.level === 'notif' ? 'bg-blue-400' : 'bg-emerald-400')"
         ></span>
-        <span class="flex-1 leading-snug" x-text="toast.message"></span>
+        <div class="flex-1 min-w-0">
+          <div class="leading-snug font-bold" x-text="toast.message"></div>
+          <div x-show="toast.body" class="mt-0.5 text-[11px] font-medium opacity-80 line-clamp-2 leading-snug" x-text="toast.body"></div>
+        </div>
       </div>
     </template>
   </div>
@@ -629,6 +730,14 @@
         lightboxUrl: '',
         lightboxCaption: '',
         toasts: [],
+        uiLang: '{{ ui_lang|default:"ar" }}',
+        isAuthenticated: {% if request.user.is_authenticated %}true{% else %}false{% endif %},
+        notifOpen: false,
+        notifications: [],
+        unreadCount: 0,
+        latestNotifId: 0,
+        notifPerm: (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'),
+        notifPollHandle: null,
 
         init() {
           const initial = {{ initial_toasts_json|default:"[]"|safe }};
@@ -638,7 +747,137 @@
               this.pushToast(e.detail.message, e.detail.level || 'success');
             }
           });
+          if (this.isAuthenticated) {
+            this.loadInitialNotifications();
+            this.notifPollHandle = setInterval(() => this.pollNotifications(), 7000);
+          }
           this.$nextTick(() => refreshLucideIcons());
+        },
+        async loadInitialNotifications() {
+          try {
+            const res = await fetch('{% url "web-notifications-poll" %}?limit=20', { credentials: 'same-origin' });
+            if (!res.ok) return;
+            const data = await res.json();
+            this.notifications = data.results || [];
+            this.unreadCount = data.unread_count || 0;
+            this.latestNotifId = data.latest_id || 0;
+            if (!localStorage.getItem('notifLastToastedId')) {
+              localStorage.setItem('notifLastToastedId', String(this.latestNotifId));
+            }
+          } catch (_) {}
+        },
+        async pollNotifications() {
+          if (!this.isAuthenticated) return;
+          try {
+            const since = this.latestNotifId || 0;
+            const res = await fetch('{% url "web-notifications-poll" %}?since_id=' + since + '&limit=20', { credentials: 'same-origin' });
+            if (!res.ok) return;
+            const data = await res.json();
+            this.unreadCount = data.unread_count || 0;
+            if (data.latest_id && data.latest_id > this.latestNotifId) {
+              this.latestNotifId = data.latest_id;
+            }
+            const fresh = data.results || [];
+            if (fresh.length === 0) return;
+
+            let lastToasted = parseInt(localStorage.getItem('notifLastToastedId') || '0', 10) || 0;
+            let playedTone = false;
+            fresh.forEach((n) => {
+              if (!this.notifications.some((x) => x.id === n.id)) {
+                this.notifications.unshift(n);
+              }
+              if (n.id > lastToasted) {
+                lastToasted = n.id;
+                const title = this.uiLang === 'ar' ? n.title_ar : n.title_en;
+                const body = this.uiLang === 'ar' ? n.body_ar : n.body_en;
+                this.pushToast(title, 'notif', body, n.link_url);
+                if (!playedTone) {
+                  this.playNotifTone();
+                  playedTone = true;
+                }
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                  try {
+                    const dn = new Notification(title, {
+                      body: body,
+                      icon: '{% static "img/logo.png" %}',
+                      tag: 'sys-notif-' + n.id,
+                    });
+                    dn.onclick = () => {
+                      window.focus();
+                      if (n.link_url) window.location.href = n.link_url;
+                    };
+                  } catch (_) {}
+                }
+              }
+            });
+            localStorage.setItem('notifLastToastedId', String(lastToasted));
+            if (this.notifications.length > 30) {
+              this.notifications = this.notifications.slice(0, 30);
+            }
+          } catch (_) {}
+        },
+        toggleNotifPanel() {
+          this.notifOpen = !this.notifOpen;
+          if (this.notifOpen) {
+            this.loadInitialNotifications();
+            this.$nextTick(() => refreshLucideIcons());
+          }
+        },
+        async markAllRead() {
+          try {
+            const fd = new FormData();
+            if (this.latestNotifId) fd.append('last_read_id', String(this.latestNotifId));
+            const res = await fetch('{% url "web-notifications-mark-read" %}', {
+              method: 'POST',
+              body: fd,
+              headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+              credentials: 'same-origin',
+            });
+            if (res.ok) {
+              this.unreadCount = 0;
+              this.notifications = this.notifications.map((n) => ({ ...n, is_read: true }));
+            }
+          } catch (_) {}
+        },
+        async requestDesktopNotif() {
+          if (typeof Notification === 'undefined') return;
+          try {
+            this.notifPerm = await Notification.requestPermission();
+          } catch (_) {}
+        },
+        notifDotClass(eventType, isRead) {
+          if (isRead) return 'bg-slate-300 dark:bg-slate-600';
+          if (eventType && eventType.includes('DELETED')) return 'bg-rose-500';
+          if (eventType === 'ATTENDANCE_SAVED') return 'bg-emerald-500';
+          if (eventType === 'UPDATE_CREATED') return 'bg-amber-500';
+          return 'bg-blue-500';
+        },
+        formatNotifTime(iso) {
+          if (!iso) return '';
+          try {
+            const d = new Date(iso);
+            return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          } catch (_) {
+            return '';
+          }
+        },
+        playNotifTone() {
+          try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            const ctx = new Ctx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1175, ctx.currentTime + 0.08);
+            gain.gain.setValueAtTime(0.06, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.24);
+          } catch (_) {}
         },
         toggleDark() {
           this.darkMode = !this.darkMode;
@@ -702,13 +941,14 @@
           this.updateDrawerOpen = false;
           this.qrModalOpen = false;
           this.lightboxOpen = false;
+          this.notifOpen = false;
         },
-        pushToast(message, level = 'success') {
+        pushToast(message, level = 'success', body = '', linkUrl = '') {
           const id = Date.now() + Math.random();
-          this.toasts.push({ id, message, level });
+          this.toasts.push({ id, message, level, body, linkUrl });
           setTimeout(() => {
             this.toasts = this.toasts.filter((t) => t.id !== id);
-          }, 3800);
+          }, linkUrl ? 6000 : 3800);
         },
       };
     }

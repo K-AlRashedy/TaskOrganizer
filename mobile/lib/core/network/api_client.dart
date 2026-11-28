@@ -8,6 +8,7 @@ import '../config/connection_manager.dart';
 import 'token_storage.dart';
 
 typedef SessionExpiredCallback = void Function();
+typedef TokenRefreshedCallback = void Function();
 
 /// Centralized Dio HTTP client featuring:
 /// 1. Dynamic Base URL from Smart Dual-URL ConnectionManager (LAN / Tailscale Remote).
@@ -37,6 +38,7 @@ class ApiClient {
   final ConnectionManager _connectionManager;
   final TokenStorage _tokenStorage;
   SessionExpiredCallback? _onSessionExpired;
+  TokenRefreshedCallback? _onTokenRefreshed;
   late final Dio _dio;
   Completer<String?>? _refreshCompleter;
 
@@ -44,6 +46,10 @@ class ApiClient {
 
   void setSessionExpiredCallback(SessionExpiredCallback? cb) {
     _onSessionExpired = cb;
+  }
+
+  void setTokenRefreshedCallback(TokenRefreshedCallback? cb) {
+    _onTokenRefreshed = cb;
   }
 
   String _apiBaseUrl() {
@@ -183,6 +189,7 @@ class ApiClient {
           accessToken: newAccess,
           refreshToken: newRefresh,
         );
+        _onTokenRefreshed?.call();
         _refreshCompleter!.complete(newAccess);
         return newAccess;
       }

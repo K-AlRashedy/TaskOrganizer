@@ -9,13 +9,19 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.accounts.models import User, WorkspaceSettings
 from apps.attendance.models import DailyAttendance
+from apps.notifications.models import SystemNotification
+from apps.notifications.service import (
+    emit_notification,
+    get_notifications_payload,
+    mark_notifications_read,
+)
 from apps.notifications.telegram import (
     notify_comment_created,
     notify_project_update,
@@ -785,6 +791,24 @@ def attendance_view(request):
                         "recorded_by": request.user,
                     },
                 )
+        on_duty_saved = DailyAttendance.objects.filter(
+            date=target_date,
+            technician__in=members,
+            status__in=[
+                DailyAttendance.Status.PRESENT,
+                DailyAttendance.Status.LATE,
+                DailyAttendance.Status.ERRAND,
+            ],
+        ).count()
+        emit_notification(
+            event_type=SystemNotification.EventType.ATTENDANCE_SAVED,
+            title_ar=f"تحديث كشف الحضور ({target_date.isoformat()})",
+            title_en=f"Attendance Saved ({target_date.isoformat()})",
+            body_ar=f"بواسطة {request.user.display_name} • {on_duty_saved} / {len(members)} على رأس العمل",
+            body_en=f"By {request.user.display_name} • {on_duty_saved} / {len(members)} on duty",
+            actor=request.user,
+            link_url=f"/attendance/?date={target_date.isoformat()}",
+        )
         if request.headers.get("HX-Request") == "true":
             resp = HttpResponse(status=204)
             return _hx_toast_response(resp, t["att_saved_toast"])
@@ -1049,7 +1073,7 @@ def team_user_create_view(request):
     if role == User.Role.ADMIN and not request.user.is_admin_role:
         role = User.Role.ENGINEER
 
-    User.objects.create_user(
+    created_user = User.objects.create_user(
         username=username,
         password=password,
         first_name=(request.POST.get("first_name") or "").strip(),
@@ -1062,6 +1086,15 @@ def team_user_create_view(request):
         is_active_field_member=request.POST.get("is_active_field_member") == "on",
         is_staff=role in {User.Role.ADMIN, User.Role.ENGINEER},
         is_superuser=role == User.Role.ADMIN,
+    )
+    emit_notification(
+        event_type=SystemNotification.EventType.TEAM_UPDATED,
+        title_ar="تم إضافة عضو فريق جديد",
+        title_en="New Team Member Added",
+        body_ar=f"بواسطة {request.user.display_name} • {created_user.display_name} (@{created_user.username})",
+        body_en=f"By {request.user.display_name} • {created_user.display_name} (@{created_user.username})",
+        actor=request.user,
+        link_url="/team/?tab=members",
     )
     messages.success(request, t["toast_user_created"].format(username=username))
     return redirect("/team/?tab=members")
@@ -1097,6 +1130,15 @@ def team_user_edit_view(request, user_id: int):
         target.set_password(new_password)
 
     target.save()
+    emit_notification(
+        event_type=SystemNotification.EventType.TEAM_UPDATED,
+        title_ar="تحديث بيانات عضو فريق",
+        title_en="Team Member Updated",
+        body_ar=f"بواسطة {request.user.display_name} • {target.display_name} (@{target.username})",
+        body_en=f"By {request.user.display_name} • {target.display_name} (@{target.username})",
+        actor=request.user,
+        link_url="/team/?tab=members",
+    )
     messages.success(request, t["toast_user_updated"].format(username=target.username))
     return redirect("/team/?tab=members")
 
@@ -1110,7 +1152,17 @@ def team_user_delete_view(request, user_id: int):
     if target.pk == request.user.pk:
         messages.warning(request, "You cannot delete your own account.")
         return redirect("/team/?tab=members")
+    deleted_label = f"{target.display_name} (@{target.username})"
     target.delete()
+    emit_notification(
+        event_type=SystemNotification.EventType.TEAM_UPDATED,
+        title_ar="تم حذف عضو من الفريق",
+        title_en="Team Member Removed",
+        body_ar=f"بواسطة {request.user.display_name} • {deleted_label}",
+        body_en=f"By {request.user.display_name} • {deleted_label}",
+        actor=request.user,
+        link_url="/team/?tab=members",
+    )
     lang = get_ui_lang(request)
     messages.success(request, UI_STRINGS[lang]["toast_user_deleted"])
     return redirect("/team/?tab=members")
@@ -1212,6 +1264,36 @@ def trello_import_cards_view(request):
     else:
         messages.warning(request, msg)
     return redirect("/team/?tab=integrations")
+
+
+@login_required
+def notifications_poll_view(request):
+    """GET /notifications/poll/?since_id=0 — Live JSON poll endpoint for Web Dashboard users."""
+    try:
+        since_id = int(request.GET.get("since_id", 0) or 0)
+    except (ValueError, TypeError):
+        since_id = 0
+    try:
+        limit = int(request.GET.get("limit", 25) or 25)
+    except (ValueError, TypeError):
+        limit = 25
+    payload = get_notifications_payload(request.user, since_id=max(0, since_id), limit=limit)
+    return JsonResponse(payload)
+
+
+@login_required
+@require_POST
+def notifications_mark_read_view(request):
+    """POST /notifications/mark-read/ — Marks notifications read for the logged-in web user."""
+    raw_id = request.POST.get("last_read_id")
+    up_to_id = None
+    if raw_id not in (None, ""):
+        try:
+            up_to_id = int(raw_id)
+        except (ValueError, TypeError):
+            up_to_id = None
+    payload = mark_notifications_read(request.user, up_to_id=up_to_id)
+    return JsonResponse(payload)
 
 
 @login_required

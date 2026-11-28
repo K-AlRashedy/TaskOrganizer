@@ -13,6 +13,8 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.accounts.permissions import AttendancePermission, IsAdminOrEngineer
 from apps.accounts.serializers import UserBriefSerializer
+from apps.notifications.models import SystemNotification
+from apps.notifications.service import emit_notification
 from apps.projects.models import Project, ProjectUpdate
 
 from .models import DailyAttendance
@@ -224,8 +226,20 @@ class AttendanceBulkUpsertView(APIView):
                     )
                     saved_records.append(rec)
 
+        payload = _build_daily_roster_payload(target_date, request.user)
+        on_duty = payload["summary"]["on_duty"]
+        total = payload["total_members"]
+        emit_notification(
+            event_type=SystemNotification.EventType.ATTENDANCE_SAVED,
+            title_ar=f"تحديث كشف الحضور ({target_date.isoformat()})",
+            title_en=f"Attendance Saved ({target_date.isoformat()})",
+            body_ar=f"بواسطة {request.user.display_name} • {on_duty} / {total} على رأس العمل",
+            body_en=f"By {request.user.display_name} • {on_duty} / {total} on duty",
+            actor=request.user,
+            link_url=f"/attendance/?date={target_date.isoformat()}",
+        )
         return Response(
-            _build_daily_roster_payload(target_date, request.user),
+            payload,
             status=status.HTTP_200_OK,
         )
 

@@ -23,6 +23,10 @@ from apps.attendance.views import (
     AttendanceMonthlyReportView,
     DailyAttendanceView,
 )
+from apps.notifications.views import (
+    NotificationListPollView,
+    NotificationMarkReadView,
+)
 from apps.projects.views import (
     DashboardSummaryView,
     ProjectTasksListCreateView,
@@ -94,6 +98,13 @@ api_v1_patterns = [
         "reports/daily-summary/send-telegram/",
         DailySummarySendTelegramView.as_view(),
         name="reports-daily-summary-telegram",
+    ),
+    # Real-Time System Notifications (Mobile & Tablet Live Polling)
+    path("notifications/", NotificationListPollView.as_view(), name="api-notifications"),
+    path(
+        "notifications/mark-read/",
+        NotificationMarkReadView.as_view(),
+        name="api-notifications-mark-read",
     ),
     # Router ViewSets (/users/, /projects/, /tasks/, /updates/)
     path("", include(router.urls)),

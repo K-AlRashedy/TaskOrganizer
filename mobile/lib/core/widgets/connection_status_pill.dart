@@ -6,6 +6,8 @@ import '../../features/auth/auth_provider.dart';
 import '../config/connection_manager.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../l10n/l10n_helpers.dart';
+import '../notifications/notification_service.dart';
+import '../notifications/notifications_sheet.dart';
 import '../sync/sync_engine.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
@@ -29,6 +31,9 @@ class ConnectionStatusPill extends ConsumerWidget {
     final conn = ref.watch(connectionManagerProvider);
     final syncState = ref.watch(syncEngineProvider);
     final pendingCount = ref.watch(pendingSyncCountProvider).valueOrNull ?? 0;
+    final unreadNotifs = ref.watch(
+      notificationCenterProvider.select((s) => s.unreadCount),
+    );
     final user = ref.watch(authProvider).user;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -121,6 +126,69 @@ class ConnectionStatusPill extends ConsumerWidget {
               ),
             ),
           ),
+          if (user != null) ...[
+            const SizedBox(width: 6),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Material(
+                  color: AppColors.subtle(isDark),
+                  shape: CircleBorder(
+                    side: BorderSide(color: AppColors.border(isDark)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => showNotificationsSheet(context, ref),
+                    child: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: Icon(
+                        unreadNotifs > 0
+                            ? Icons.notifications_active_rounded
+                            : Icons.notifications_outlined,
+                        size: 18,
+                        color: unreadNotifs > 0
+                            ? AppColors.primaryBlue
+                            : AppColors.textSecondary(isDark),
+                      ),
+                    ),
+                  ),
+                ),
+                if (unreadNotifs > 0)
+                  PositionedDirectional(
+                    top: -3,
+                    end: -3,
+                    child: IgnorePointer(
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minWidth: 17,
+                          minHeight: 17,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.danger,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AppColors.surface(isDark),
+                            width: 1.5,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          unreadNotifs > 99 ? '99+' : '$unreadNotifs',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: AppTheme.tabularNums,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
           if (showAvatar && user != null) ...[
             const SizedBox(width: 6),
             InkWell(
