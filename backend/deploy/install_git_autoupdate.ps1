@@ -58,9 +58,9 @@ if (-not (Test-Path (Join-Path $RepoRoot ".git"))) {
     git remote set-url origin $AuthUrl
 }
 
-Write-Host "[2/3] Fetching branch '$Branch' and syncing tracked files..." -ForegroundColor Green
+Write-Host "[2/3] Fetching branch '$Branch' and syncing tracked files (leaving .env, venv, media untouched)..." -ForegroundColor Green
 git fetch origin $Branch
-git checkout -B $Branch "origin/$Branch"
+git checkout -f -B $Branch "origin/$Branch"
 
 # 3. Register 1-minute Scheduled Task running as SYSTEM
 Write-Host "[3/3] Installing 1-minute Auto-Update Windows Scheduled Task..." -ForegroundColor Green
