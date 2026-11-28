@@ -124,40 +124,42 @@ class DashboardSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final width = MediaQuery.sizeOf(context).width;
+    final kpiCols = width >= 700 ? 4 : 2;
 
     return Column(
       children: [
-        GridView.count(
-          crossAxisCount: 2,
+        GridView.builder(
+          itemCount: 4,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 1.38,
-          children: List.generate(
-            4,
-            (_) => Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: AppColors.surface(isDark),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.border(isDark)),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  ShimmerBox(width: 34, height: 34, borderRadius: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ShimmerBox(width: 58, height: 24),
-                      SizedBox(height: 6),
-                      ShimmerBox(width: 96, height: 12),
-                    ],
-                  ),
-                ],
-              ),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: kpiCols,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            mainAxisExtent: 128,
+          ),
+          itemBuilder: (_, __) => Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: AppColors.surface(isDark),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border(isDark)),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                ShimmerBox(width: 34, height: 34, borderRadius: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ShimmerBox(width: 58, height: 22),
+                    SizedBox(height: 6),
+                    ShimmerBox(width: 92, height: 12),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

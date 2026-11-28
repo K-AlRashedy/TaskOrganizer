@@ -13,6 +13,7 @@ import '../../core/network/api_client.dart';
 import '../../core/sync/sync_engine.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
 import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
@@ -35,132 +36,137 @@ class DashboardScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final user = ref.watch(authProvider).user;
     final summaryAsync = ref.watch(dashboardSummaryProvider);
+    final projectsAsync = ref.watch(projectsListProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = AppColors.textSecondary(isDark);
+    final isTabletOrWider = AppBreakpoints.isTabletOrWider(context);
+    final useTwoCols = AppBreakpoints.useTwoColumnContent(context);
+
+    final quickActions = [
+      _QuickActionPill(
+        icon: Icons.folder_open_rounded,
+        label: l10n.navProjects,
+        accent: AppColors.primaryBlue,
+        onTap: () => context.go('/projects'),
+      ),
+      _QuickActionPill(
+        icon: Icons.fact_check_rounded,
+        label: l10n.actionDailyRoster,
+        accent: AppColors.success,
+        onTap: () => context.go('/attendance'),
+      ),
+      if (user?.canAccessReports ?? false)
+        _QuickActionPill(
+          icon: Icons.summarize_rounded,
+          label: l10n.actionDailySummary,
+          accent: AppColors.indigo,
+          onTap: () => context.go('/reports'),
+        ),
+      if (!isTabletOrWider)
+        _QuickActionPill(
+          icon: Icons.tune_rounded,
+          label: l10n.navSettings,
+          accent: AppColors.muted,
+          onTap: () => context.push('/settings'),
+        ),
+    ];
 
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 14,
-        title: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                'assets/images/app_logo.png',
-                width: 26,
-                height: 26,
-                fit: BoxFit.cover,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                l10n.appTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+        titleSpacing: isTabletOrWider ? 24 : 14,
+        title: isTabletOrWider
+            ? Text(
+                l10n.navDashboard,
                 style: const TextStyle(
-                  fontSize: 15,
+                  fontSize: 18,
                   fontWeight: FontWeight.w800,
                 ),
+              )
+            : Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.asset(
+                      'assets/images/app_logo.png',
+                      width: 26,
+                      height: 26,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.appTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
-        actions: const [ConnectionStatusPill()],
+        actions: [
+          ConnectionStatusPill(showAvatar: !isTabletOrWider),
+        ],
       ),
       body: RefreshIndicator(
         color: AppColors.primaryBlue,
         onRefresh: () => _refresh(ref),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 118),
+          padding: AppBreakpoints.pagePadding(context),
           children: [
-            // Personalized Executive Header
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface(isDark),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.border(isDark)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.calendar_today_rounded,
-                        size: 12,
-                        color: AppColors.primaryBlue,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        DateFormat('EEE, yyyy-MM-dd').format(DateTime.now()),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: muted,
-                          fontFeatures: AppTheme.tabularNums,
-                        ),
-                      ),
-                      if (user != null) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Text('·', style: TextStyle(color: muted)),
-                        ),
-                        Text(
-                          L10nLabels.role(l10n, user.role),
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryBlue,
+            AdaptiveContainer(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Executive Header Row (Greeting + Quick Actions aligned on Tablet/Wide)
+                  if (useTwoCols)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: _GreetingHeader(
+                            l10n: l10n,
+                            user: user,
+                            isDark: isDark,
+                            muted: muted,
                           ),
                         ),
+                        const SizedBox(width: 16),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: quickActions,
+                        ),
                       ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  l10n.dashboardGreeting(user?.displayName ?? ''),
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                    color: AppColors.textPrimary(isDark),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
+                    )
+                  else
+                    _GreetingHeader(
+                      l10n: l10n,
+                      user: user,
+                      isDark: isDark,
+                      muted: muted,
+                    ),
 
-            summaryAsync.when(
-              loading: () => const DashboardSkeleton(),
-              error: (_, __) => EmptyStateView(
-                icon: Icons.cloud_off_rounded,
-                title: l10n.errorGeneric,
-                accent: AppColors.danger,
-                actionLabel: l10n.retry,
-                onAction: () => _refresh(ref),
-              ),
-              data: (summary) {
-                final presenceRatio = summary.totalFieldMembers > 0
-                    ? summary.onDutyCount / summary.totalFieldMembers
-                    : 0.0;
+                  SizedBox(height: isTabletOrWider ? 22 : 18),
 
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 2x2 Bento KPI Grid
-                    GridView.count(
-                      crossAxisCount: 2,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 1.32,
-                      children: [
+                  summaryAsync.when(
+                    loading: () => const DashboardSkeleton(),
+                    error: (_, __) => EmptyStateView(
+                      icon: Icons.cloud_off_rounded,
+                      title: l10n.errorGeneric,
+                      accent: AppColors.danger,
+                      actionLabel: l10n.retry,
+                      onAction: () => _refresh(ref),
+                    ),
+                    data: (summary) {
+                      final presenceRatio = summary.totalFieldMembers > 0
+                          ? summary.onDutyCount / summary.totalFieldMembers
+                          : 0.0;
+
+                      final kpiCards = [
                         KpiBentoCard(
                           title: l10n.kpiActive,
                           value: '${summary.openProjectsCount}',
@@ -195,75 +201,306 @@ class DashboardScreen extends ConsumerWidget {
                           ltrValue: true,
                           onTap: () => context.go('/attendance'),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                      ];
 
-                    // Horizontal Quick Action Pills (distinct from bottom FAB)
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
+                      final activeProjects = (projectsAsync.valueOrNull ?? const <ProjectModel>[])
+                          .where((p) =>
+                              p.status != 'COMPLETED' &&
+                              p.status != 'CANCELLED')
+                          .take(6)
+                          .toList();
+
+                      final activityColumn = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _QuickActionPill(
-                            icon: Icons.folder_open_rounded,
-                            label: l10n.navProjects,
-                            accent: AppColors.primaryBlue,
-                            onTap: () => context.go('/projects'),
+                          SectionHeader(
+                            title: l10n.recentActivity,
+                            count: summary.recentUpdates.length,
                           ),
-                          const SizedBox(width: 8),
-                          _QuickActionPill(
-                            icon: Icons.fact_check_rounded,
-                            label: l10n.actionDailyRoster,
-                            accent: AppColors.success,
-                            onTap: () => context.go('/attendance'),
+                          const SizedBox(height: 12),
+                          if (summary.recentUpdates.isEmpty)
+                            EmptyStateView(
+                              icon: Icons.bolt_rounded,
+                              title: l10n.noRecentActivity,
+                              subtitle: l10n.pullToRefresh,
+                            )
+                          else
+                            ...summary.recentUpdates.map(
+                              (u) => Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _TimelineFeedCard(update: u),
+                              ),
+                            ),
+                        ],
+                      );
+
+                      final projectsColumn = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SectionHeader(
+                            title: l10n.projectsTitle,
+                            count: activeProjects.length,
+                            trailing: TextButton(
+                              onPressed: () => context.go('/projects'),
+                              child: Text(
+                                l10n.filterAll,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
                           ),
-                          if (user?.canAccessReports ?? false) ...[
-                            const SizedBox(width: 8),
-                            _QuickActionPill(
-                              icon: Icons.summarize_rounded,
-                              label: l10n.actionDailySummary,
-                              accent: AppColors.indigo,
-                              onTap: () => context.go('/reports'),
+                          const SizedBox(height: 12),
+                          if (activeProjects.isEmpty)
+                            EmptyStateView(
+                              icon: Icons.folder_open_outlined,
+                              title: l10n.noProjectsFound,
+                              actionLabel: (user?.canManageProjects ?? false)
+                                  ? l10n.actionNewProject
+                                  : null,
+                              onAction: (user?.canManageProjects ?? false)
+                                  ? () => context.go('/projects')
+                                  : null,
+                            )
+                          else
+                            ...activeProjects.map(
+                              (p) => Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _DashboardProjectMiniCard(project: p),
+                              ),
+                            ),
+                        ],
+                      );
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // ADAPTIVE KPI ROW: 4 crisp cards in 1 row on Tablet/Wide, 2x2 fixed-height on Phone!
+                          GridView.builder(
+                            itemCount: kpiCards.length,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: isTabletOrWider ? 4 : 2,
+                              crossAxisSpacing: 14,
+                              mainAxisSpacing: 14,
+                              mainAxisExtent: 132,
+                            ),
+                            itemBuilder: (_, i) => kpiCards[i],
+                          ),
+
+                          if (!useTwoCols) ...[
+                            const SizedBox(height: 16),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  for (var i = 0; i < quickActions.length; i++) ...[
+                                    if (i > 0) const SizedBox(width: 8),
+                                    quickActions[i],
+                                  ],
+                                ],
+                              ),
                             ),
                           ],
-                          const SizedBox(width: 8),
-                          _QuickActionPill(
-                            icon: Icons.tune_rounded,
-                            label: l10n.navSettings,
-                            accent: AppColors.muted,
-                            onTap: () => context.push('/settings'),
-                          ),
+
+                          const SizedBox(height: 24),
+
+                          // ADAPTIVE CONTENT: 2-Column Bento (Active Projects + Live Activity) on Wide Tablet!
+                          if (useTwoCols)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 7, child: projectsColumn),
+                                const SizedBox(width: 20),
+                                Expanded(flex: 5, child: activityColumn),
+                              ],
+                            )
+                          else
+                            activityColumn,
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-
-                    // Live Site Activity Section
-                    SectionHeader(
-                      title: l10n.recentActivity,
-                      count: summary.recentUpdates.length,
-                    ),
-                    const SizedBox(height: 12),
-
-                    if (summary.recentUpdates.isEmpty)
-                      EmptyStateView(
-                        icon: Icons.bolt_rounded,
-                        title: l10n.noRecentActivity,
-                        subtitle: l10n.pullToRefresh,
-                      )
-                    else
-                      ...summary.recentUpdates.map(
-                        (u) => Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _TimelineFeedCard(update: u),
-                        ),
-                      ),
-                  ],
-                );
-              },
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _GreetingHeader extends StatelessWidget {
+  const _GreetingHeader({
+    required this.l10n,
+    required this.user,
+    required this.isDark,
+    required this.muted,
+  });
+
+  final AppLocalizations l10n;
+  final UserModel? user;
+  final bool isDark;
+  final Color muted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+          decoration: BoxDecoration(
+            color: AppColors.surface(isDark),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: AppColors.border(isDark)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.calendar_today_rounded,
+                size: 12,
+                color: AppColors.primaryBlue,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                DateFormat('EEE, yyyy-MM-dd').format(DateTime.now()),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: muted,
+                  fontFeatures: AppTheme.tabularNums,
+                ),
+              ),
+              if (user != null) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text('·', style: TextStyle(color: muted)),
+                ),
+                Text(
+                  L10nLabels.role(l10n, user!.role),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryBlue,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          l10n.dashboardGreeting(user?.displayName ?? ''),
+          style: TextStyle(
+            fontSize: AppBreakpoints.isTabletOrWider(context) ? 25 : 22,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.4,
+            color: AppColors.textPrimary(isDark),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DashboardProjectMiniCard extends StatelessWidget {
+  const _DashboardProjectMiniCard({required this.project});
+
+  final ProjectModel project;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
+    final priorityColor = AppColors.forPriority(project.priority);
+
+    return AppCard(
+      onTap: () => context.push('/projects/${project.id}'),
+      startAccentColor: priorityColor,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.subtle(isDark),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Text(
+                  project.code,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: muted,
+                    fontFeatures: AppTheme.tabularNums,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusPill(
+                compact: true,
+                label: L10nLabels.projectStatus(l10n, project.status),
+                color: AppColors.forProjectStatus(project.status),
+              ),
+              const Spacer(),
+              if (project.targetDate != null)
+                Text(
+                  project.targetDate!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight:
+                        project.isOverdue ? FontWeight.w700 : FontWeight.w600,
+                    color: project.isOverdue ? AppColors.danger : muted,
+                    fontFeatures: AppTheme.tabularNums,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            project.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary(isDark),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(Icons.place_outlined, size: 13.5, color: muted),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  project.location,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: muted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SlimProgressBar(
+            percent: project.progressPercent,
+            color: project.isBlocked
+                ? AppColors.warning
+                : AppColors.primaryBlue,
+          ),
+        ],
       ),
     );
   }

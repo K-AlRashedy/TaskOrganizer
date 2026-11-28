@@ -10,6 +10,7 @@ import '../../core/l10n/l10n_helpers.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
 import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
@@ -97,11 +98,91 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
       ('COMPLETED', l10n.filterCompleted, AppColors.success),
     ];
 
+    final isTabletOrWider = AppBreakpoints.isTabletOrWider(context);
+    final isWideToolbar = AppBreakpoints.useTwoColumnContent(context);
+    final canCreate = (user?.canManageProjects ?? false) && conn.isOnline;
+
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final contentWidth = screenWidth -
+        (AppBreakpoints.isWide(context) ? 248 : (isTabletOrWider ? 80 : 0));
+    final gridColumns = contentWidth >= 1040 ? 3 : (contentWidth >= 620 ? 2 : 1);
+
+    final searchField = TextField(
+      controller: _searchCtrl,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: l10n.searchProjectsHint,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+        suffixIcon: _searchCtrl.text.isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  _searchCtrl.clear();
+                  setState(() {});
+                },
+              )
+            : null,
+      ),
+    );
+
+    final filterPills = SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: filters.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, idx) {
+          final (key, label, activeColor) = filters[idx];
+          final selected = _selectedFilter == key;
+          final pillBg = selected
+              ? (key == 'ALL' && isDark ? Colors.white : activeColor)
+              : AppColors.subtle(isDark);
+          final pillFg = selected
+              ? (key == 'ALL' && isDark ? AppColors.deepNavy : Colors.white)
+              : AppColors.textSecondary(isDark);
+
+          return Material(
+            color: pillBg,
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: selected ? Colors.transparent : AppColors.border(isDark),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => setState(() => _selectedFilter = key),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                child: Center(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: pillFg,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.projectsTitle),
         actions: [
-          if ((user?.canManageProjects ?? false) && conn.isOnline)
+          if (canCreate && !isWideToolbar)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 6),
               child: IconButton(
@@ -117,99 +198,61 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
                 icon: const Icon(Icons.add_rounded, size: 20),
               ),
             ),
-          const ConnectionStatusPill(),
+          ConnectionStatusPill(showAvatar: !isTabletOrWider),
         ],
       ),
       body: Column(
         children: [
-          // Search Bar & Horizontal Filter Pill Strip
+          // Adaptive Search Bar & Filter Strip (1 row on wide, 2 rows on phone)
           Container(
             color: AppColors.surface(isDark),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Column(
-              children: [
-                TextField(
-                  controller: _searchCtrl,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: l10n.searchProjectsHint,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: _searchCtrl.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() {});
-                            },
-                          )
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 36,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: filters.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (context, idx) {
-                      final (key, label, activeColor) = filters[idx];
-                      final selected = _selectedFilter == key;
-                      final pillBg = selected
-                          ? (key == 'ALL' && isDark
-                              ? Colors.white
-                              : activeColor)
-                          : AppColors.subtle(isDark);
-                      final pillFg = selected
-                          ? (key == 'ALL' && isDark
-                              ? AppColors.deepNavy
-                              : Colors.white)
-                          : AppColors.textSecondary(isDark);
-
-                      return Material(
-                        color: pillBg,
-                        shape: StadiumBorder(
-                          side: BorderSide(
-                            color: selected
-                                ? Colors.transparent
-                                : AppColors.border(isDark),
-                          ),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => setState(() => _selectedFilter = key),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 7,
-                            ),
-                            child: Center(
-                              child: Text(
-                                label,
-                                style: TextStyle(
-                                  color: pillFg,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
+            padding: EdgeInsets.fromLTRB(
+              isTabletOrWider ? 24 : 16,
+              12,
+              isTabletOrWider ? 24 : 16,
+              12,
+            ),
+            child: AdaptiveContainer(
+              child: isWideToolbar
+                  ? Row(
+                      children: [
+                        SizedBox(width: 270, child: searchField),
+                        const SizedBox(width: 14),
+                        Expanded(child: filterPills),
+                        if (canCreate) ...[
+                          const SizedBox(width: 14),
+                          SizedBox(
+                            height: 40,
+                            child: FilledButton.icon(
+                              onPressed: _openCreateProjectSheet,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
                                 ),
+                              ),
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: Text(
+                                l10n.actionNewProject,
+                                style: const TextStyle(fontSize: 13),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
+                        ],
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        searchField,
+                        const SizedBox(height: 10),
+                        filterPills,
+                      ],
+                    ),
             ),
           ),
           Divider(height: 1, color: AppColors.border(isDark)),
 
-          // Projects Feed
+          // Adaptive Projects Bento Feed (1 col phone, 2 cols tablet, 3 cols desktop)
           Expanded(
             child: RefreshIndicator(
               color: AppColors.primaryBlue,
@@ -222,12 +265,17 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
                 error: (_, __) => ListView(
                   padding: const EdgeInsets.all(20),
                   children: [
-                    EmptyStateView(
-                      icon: Icons.cloud_off_rounded,
-                      title: l10n.errorGeneric,
-                      accent: AppColors.danger,
-                      actionLabel: l10n.retry,
-                      onAction: () => ref.invalidate(projectsListProvider),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 460),
+                        child: EmptyStateView(
+                          icon: Icons.cloud_off_rounded,
+                          title: l10n.errorGeneric,
+                          accent: AppColors.danger,
+                          actionLabel: l10n.retry,
+                          onAction: () => ref.invalidate(projectsListProvider),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -238,28 +286,39 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
                       padding: const EdgeInsets.all(20),
                       children: [
                         const SizedBox(height: 28),
-                        EmptyStateView(
-                          icon: Icons.folder_off_outlined,
-                          title: l10n.noProjectsFound,
-                          actionLabel:
-                              ((user?.canManageProjects ?? false) &&
-                                      conn.isOnline)
-                                  ? l10n.actionNewProject
-                                  : null,
-                          onAction: ((user?.canManageProjects ?? false) &&
-                                  conn.isOnline)
-                              ? _openCreateProjectSheet
-                              : null,
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 460),
+                            child: EmptyStateView(
+                              icon: Icons.folder_off_outlined,
+                              title: l10n.noProjectsFound,
+                              actionLabel:
+                                  canCreate ? l10n.actionNewProject : null,
+                              onAction:
+                                  canCreate ? _openCreateProjectSheet : null,
+                            ),
+                          ),
                         ),
                       ],
                     );
                   }
-                  return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) =>
-                        _ProjectBentoCard(project: filtered[index]),
+                  return ListView(
+                    padding: AppBreakpoints.pagePadding(
+                      context,
+                      bottomMobile: 96,
+                      bottomWide: 36,
+                    ),
+                    children: [
+                      AdaptiveContainer(
+                        child: ResponsiveCardGrid(
+                          columns: gridColumns,
+                          spacing: 14,
+                          children: filtered
+                              .map((p) => _ProjectBentoCard(project: p))
+                              .toList(),
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),
@@ -291,39 +350,50 @@ class _ProjectBentoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top Code + Status & Priority Pills
-          Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.subtle(isDark),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Text(
-                  project.code,
-                  style: TextStyle(
-                    color: AppColors.textSecondary(isDark),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11.5,
-                    fontFeatures: AppTheme.tabularNums,
+          // Top Code + Status & Priority Pills (flush start/end, safe wrap on narrow tablet portrait)
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.subtle(isDark),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Text(
+                    project.code,
+                    style: TextStyle(
+                      color: AppColors.textSecondary(isDark),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11.5,
+                      fontFeatures: AppTheme.tabularNums,
+                    ),
                   ),
                 ),
-              ),
-              const Spacer(),
-              StatusPill(
-                compact: true,
-                label: L10nLabels.priority(l10n, project.priority),
-                color: priorityColor,
-              ),
-              const SizedBox(width: 6),
-              StatusPill(
-                compact: true,
-                label: L10nLabels.projectStatus(l10n, project.status),
-                color: statusColor,
-              ),
-            ],
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    StatusPill(
+                      compact: true,
+                      label: L10nLabels.priority(l10n, project.priority),
+                      color: priorityColor,
+                    ),
+                    const SizedBox(width: 6),
+                    StatusPill(
+                      compact: true,
+                      label: L10nLabels.projectStatus(l10n, project.status),
+                      color: statusColor,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 11),
 

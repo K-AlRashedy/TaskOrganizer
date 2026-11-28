@@ -14,48 +14,189 @@ import '../../core/models/domain_models.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
+import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
 import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
 import 'photo_gallery_viewer.dart';
 import 'projects_provider.dart';
 
-class ProjectDetailScreen extends ConsumerWidget {
+class ProjectDetailScreen extends ConsumerStatefulWidget {
   const ProjectDetailScreen({super.key, required this.projectId});
 
   final int projectId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProjectDetailScreen> createState() =>
+      _ProjectDetailScreenState();
+}
+
+class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
+  int _wideRightTab = 0; // 0 = Tasks, 1 = Site Log
+
+  Future<void> _openLogUpdate() async {
+    await context.push('/updates/new?projectId=${widget.projectId}');
+    ref.invalidate(projectDetailProvider(widget.projectId));
+    ref.invalidate(dashboardSummaryProvider);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final user = ref.watch(authProvider).user;
-    final detailAsync = ref.watch(projectDetailProvider(projectId));
+    final detailAsync = ref.watch(projectDetailProvider(widget.projectId));
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isWideWorkspace = MediaQuery.sizeOf(context).width >= 900;
+
+    final titleWidget = detailAsync.maybeWhen(
+      data: (bundle) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.subtle(isDark),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.border(isDark)),
+            ),
+            child: Text(
+              bundle.project.code,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary(isDark),
+                fontFeatures: AppTheme.tabularNums,
+              ),
+            ),
+          ),
+          if (isWideWorkspace) ...[
+            const SizedBox(width: 12),
+            Flexible(
+              child: Text(
+                bundle.project.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary(isDark),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+      orElse: () => Text(l10n.projectsTitle),
+    );
+
+    if (isWideWorkspace) {
+      return Scaffold(
+        appBar: AppBar(
+          title: titleWidget,
+          actions: [
+            if (user?.canLogUpdates ?? false)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: SizedBox(
+                  height: 38,
+                  child: FilledButton.icon(
+                    onPressed: _openLogUpdate,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(
+                      l10n.actionLogUpdate,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ),
+              ),
+            const ConnectionStatusPill(showAvatar: false),
+          ],
+        ),
+        body: detailAsync.when(
+          loading: () => const ShimmerSkeletonList(itemCount: 4),
+          error: (_, __) => Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: EmptyStateView(
+                  icon: Icons.cloud_off_rounded,
+                  title: l10n.errorGeneric,
+                  accent: AppColors.danger,
+                  actionLabel: l10n.retry,
+                  onAction: () =>
+                      ref.invalidate(projectDetailProvider(widget.projectId)),
+                ),
+              ),
+            ),
+          ),
+          data: (bundle) => AdaptiveContainer(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Start Panel: Executive Hero Overview, Progress, Blockers & Team
+                Expanded(
+                  flex: 5,
+                  child: _OverviewTab(bundle: bundle, compactBottom: true),
+                ),
+                VerticalDivider(width: 1, color: AppColors.border(isDark)),
+                // End Panel: Interactive Tasks Checklist & Site Log Timeline
+                Expanded(
+                  flex: 7,
+                  child: Column(
+                    children: [
+                      Container(
+                        color: AppColors.surface(isDark),
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: AppSegmentedControl<int>(
+                                options: [
+                                  (
+                                    value: 0,
+                                    label:
+                                        '${l10n.tabTasks} (${bundle.tasks.length})',
+                                  ),
+                                  (
+                                    value: 1,
+                                    label:
+                                        '${l10n.tabTimeline} (${bundle.updates.length})',
+                                  ),
+                                ],
+                                selected: _wideRightTab,
+                                onChanged: (v) =>
+                                    setState(() => _wideRightTab = v),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: AppColors.border(isDark)),
+                      Expanded(
+                        child: _wideRightTab == 0
+                            ? _TasksTab(bundle: bundle, compactBottom: true)
+                            : _TimelineTab(bundle: bundle, compactBottom: true),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: detailAsync.maybeWhen(
-            data: (bundle) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.subtle(isDark),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.border(isDark)),
-              ),
-              child: Text(
-                bundle.project.code,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary(isDark),
-                  fontFeatures: AppTheme.tabularNums,
-                ),
-              ),
-            ),
-            orElse: () => Text(l10n.projectsTitle),
-          ),
+          title: titleWidget,
           actions: const [ConnectionStatusPill(showAvatar: false)],
           bottom: TabBar(
             labelColor: AppColors.primaryBlue,
@@ -88,11 +229,7 @@ class ProjectDetailScreen extends ConsumerWidget {
                 ),
                 child: FloatingActionButton.extended(
                   elevation: 0,
-                  onPressed: () async {
-                    await context.push('/updates/new?projectId=$projectId');
-                    ref.invalidate(projectDetailProvider(projectId));
-                    ref.invalidate(dashboardSummaryProvider);
-                  },
+                  onPressed: _openLogUpdate,
                   icon: const Icon(Icons.add_rounded, size: 20),
                   label: Text(
                     l10n.actionLogUpdate,
@@ -113,7 +250,8 @@ class ProjectDetailScreen extends ConsumerWidget {
               title: l10n.errorGeneric,
               accent: AppColors.danger,
               actionLabel: l10n.retry,
-              onAction: () => ref.invalidate(projectDetailProvider(projectId)),
+              onAction: () =>
+                  ref.invalidate(projectDetailProvider(widget.projectId)),
             ),
           ),
           data: (bundle) => TabBarView(
@@ -130,9 +268,10 @@ class ProjectDetailScreen extends ConsumerWidget {
 }
 
 class _OverviewTab extends ConsumerWidget {
-  const _OverviewTab({required this.bundle});
+  const _OverviewTab({required this.bundle, this.compactBottom = false});
 
   final ProjectDetailBundle bundle;
+  final bool compactBottom;
 
   Future<void> _showStatusBottomSheet(
     BuildContext context,
@@ -296,7 +435,12 @@ class _OverviewTab extends ConsumerWidget {
         await ref.read(projectDetailProvider(p.id).future);
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+        padding: EdgeInsets.fromLTRB(
+          compactBottom ? 20 : 16,
+          18,
+          compactBottom ? 20 : 16,
+          compactBottom ? 32 : 96,
+        ),
         children: [
           // Executive Hero Project Card
           AppCard(
@@ -592,9 +736,10 @@ class _MetaTile extends StatelessWidget {
 }
 
 class _TasksTab extends ConsumerWidget {
-  const _TasksTab({required this.bundle});
+  const _TasksTab({required this.bundle, this.compactBottom = false});
 
   final ProjectDetailBundle bundle;
+  final bool compactBottom;
 
   Future<void> _showAddTaskBottomSheet(
     BuildContext context,
@@ -742,7 +887,12 @@ class _TasksTab extends ConsumerWidget {
         await ref.read(projectDetailProvider(bundle.project.id).future);
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+        padding: EdgeInsets.fromLTRB(
+          compactBottom ? 20 : 16,
+          18,
+          compactBottom ? 20 : 16,
+          compactBottom ? 32 : 96,
+        ),
         children: [
           if (user?.canManageProjects ?? false)
             Padding(
@@ -973,9 +1123,10 @@ class _TasksTab extends ConsumerWidget {
 }
 
 class _TimelineTab extends ConsumerWidget {
-  const _TimelineTab({required this.bundle});
+  const _TimelineTab({required this.bundle, this.compactBottom = false});
 
   final ProjectDetailBundle bundle;
+  final bool compactBottom;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1007,7 +1158,12 @@ class _TimelineTab extends ConsumerWidget {
               ],
             )
           : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              padding: EdgeInsets.fromLTRB(
+                compactBottom ? 20 : 16,
+                16,
+                compactBottom ? 20 : 16,
+                compactBottom ? 32 : 96,
+              ),
               itemCount: bundle.updates.length,
               separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (context, idx) => _TimelineUpdateCard(
@@ -1150,8 +1306,8 @@ class _TimelineUpdateCardState extends ConsumerState<_TimelineUpdateCard> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: u.photos.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: MediaQuery.sizeOf(context).width >= 900 ? 4 : 3,
                 crossAxisSpacing: 8,
                 mainAxisSpacing: 8,
               ),
