@@ -63,9 +63,12 @@ class WebAppSmartRoutingAndViewsTestSuite(TestCase):
         self.assertEqual(r_anon.status_code, 302)
         self.assertEqual(r_anon["Location"], "/login/")
 
-        # Login page renders cleanly (200 OK)
+        # Login page renders cleanly (200 OK) with Tailwind CDN, Google Fonts & Lucide
         login_page = self.client.get("/login/")
         self.assertEqual(login_page.status_code, 200)
+        self.assertContains(login_page, "https://cdn.tailwindcss.com")
+        self.assertContains(login_page, "family=Cairo")
+        self.assertContains(login_page, "https://unpkg.com/lucide@latest")
 
         # Authenticate via POST /login/
         post_login = self.client.post(
@@ -79,6 +82,12 @@ class WebAppSmartRoutingAndViewsTestSuite(TestCase):
         r_auth = self.client.get("/")
         self.assertEqual(r_auth.status_code, 302)
         self.assertEqual(r_auth["Location"], "/dashboard/")
+
+        # Dashboard renders interpolated greeting (no raw {name} placeholder)
+        dash = self.client.get("/dashboard/")
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, "Karim Hassan")
+        self.assertNotContains(dash, "{name}")
 
         # Authenticated GET /login/ -> 302 to /dashboard/
         r_login_auth = self.client.get("/login/")

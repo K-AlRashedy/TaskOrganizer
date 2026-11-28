@@ -2,24 +2,25 @@
 
 {% if oob_progress %}
 <div id="project-progress-strip" hx-swap-oob="true" class="pt-2 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-  <div class="md:col-span-6 flex items-center gap-3">
-    <div class="flex-1 h-2 rounded-full bg-[#F1F5F9] dark:bg-slate-800 overflow-hidden">
+  <div class="md:col-span-7 flex items-center gap-3.5">
+    <div class="flex-1 h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
       <div
-        class="h-full rounded-full {% if project.status == 'COMPLETED' %}bg-[#10B981]{% else %}bg-[#2563EB]{% endif %} transition-all duration-300"
+        class="h-full rounded-full {% if project.status == 'COMPLETED' %}bg-emerald-500{% else %}bg-gradient-to-r from-[#2563EB] to-[#3B82F6]{% endif %} transition-all duration-500"
         style="width: {{ project.progress_percent }}%"
       ></div>
     </div>
-    <span class="text-sm font-bold tabular-nums">{{ project.progress_percent }}%</span>
+    <span class="text-sm font-extrabold tabular-nums text-slate-900 dark:text-white">{{ project.progress_percent }}%</span>
   </div>
-  <div class="md:col-span-6 flex flex-wrap items-center md:justify-end gap-4 text-xs text-[#64748B] dark:text-[#94A3B8]">
+  <div class="md:col-span-5 flex flex-wrap items-center md:justify-end gap-4 text-xs text-slate-500 dark:text-slate-400">
     {% if project.target_date %}
-    <span class="tabular-nums {% if project.is_overdue %}text-[#BE123C] dark:text-rose-400 font-semibold{% endif %}">
+    <span class="inline-flex items-center gap-1.5 tabular-nums {% if project.is_overdue %}text-rose-600 dark:text-rose-400 font-bold{% endif %}">
+      <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
       {{ t.col_target }}: {{ project.target_date|date:"Y-m-d" }}
     </span>
     {% endif %}
     <div class="flex items-center -space-x-1.5 rtl:space-x-reverse">
       {% for m in project.assigned_members.all %}
-      <span class="h-6 w-6 rounded-full bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 ring-2 ring-white dark:ring-[#111827] text-[10px] font-semibold inline-flex items-center justify-center" title="{{ m.display_name }}">
+      <span class="h-7 w-7 rounded-full bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300 ring-2 ring-white dark:ring-[#111827] text-[10px] font-bold inline-flex items-center justify-center" title="{{ m.display_name }}">
         {{ m|initials }}
       </span>
       {% endfor %}
@@ -31,47 +32,52 @@
 {% if stage_groups %}
 <div class="space-y-4">
   {% for grp in stage_groups %}
-  <div class="rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] overflow-hidden">
-    <div class="px-4 py-3 bg-[#F8FAFC] dark:bg-[#090D16] border-b border-[#E2E8F0] dark:border-[#1F2937] flex items-center justify-between">
-      <span class="text-xs font-semibold tracking-wide uppercase text-[#475569] dark:text-[#94A3B8]">
-        {% enum_label 'stage' grp.stage %}
+  <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden">
+    <div class="px-5 py-3.5 bg-slate-50/80 dark:bg-[#090D16] border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="h-2 w-2 rounded-full bg-[#2563EB]"></span>
+        <span class="text-xs font-bold tracking-wide uppercase text-slate-700 dark:text-slate-300">
+          {% enum_label 'stage' grp.stage %}
+        </span>
+      </div>
+      <span class="px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+        {{ grp.done_count }} / {{ grp.total_count }}
       </span>
-      <span class="text-xs font-medium text-[#64748B] tabular-nums">{{ grp.done_count }} / {{ grp.total_count }}</span>
     </div>
 
-    <div class="divide-y divide-[#E2E8F0] dark:divide-[#1F2937]">
+    <div class="divide-y divide-slate-100 dark:divide-slate-800/80">
       {% for task in grp.tasks %}
-      <div class="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#F8FAFC]/60 dark:hover:bg-slate-800/40 transition-colors">
-        <div class="flex items-center gap-3 min-w-0">
+      <div class="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+        <div class="flex items-center gap-3.5 min-w-0">
           {% if task.can_user_toggle %}
           <button
             type="button"
             hx-post="{% url 'web-task-toggle' task.id %}"
             hx-target="#project-tasks-panel"
             hx-swap="innerHTML"
-            class="h-5 w-5 rounded-md border flex items-center justify-center shrink-0 transition-colors {% if task.status == 'DONE' %}bg-[#10B981] border-[#10B981] text-white{% else %}border-slate-300 dark:border-slate-600 hover:border-[#2563EB]{% endif %}"
+            class="h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-all {% if task.status == 'DONE' %}bg-emerald-500 border-emerald-500 text-white{% else %}border-slate-300 dark:border-slate-600 hover:border-[#2563EB]{% endif %}"
           >
             {% if task.status == 'DONE' %}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            <i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]"></i>
             {% endif %}
           </button>
           {% else %}
-          <span class="h-5 w-5 rounded-md border flex items-center justify-center shrink-0 opacity-50 {% if task.status == 'DONE' %}bg-[#10B981] border-[#10B981] text-white{% else %}border-slate-300 dark:border-slate-700{% endif %}">
-            {% if task.status == 'DONE' %}✓{% endif %}
+          <span class="h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 opacity-50 {% if task.status == 'DONE' %}bg-emerald-500 border-emerald-500 text-white{% else %}border-slate-300 dark:border-slate-700{% endif %}">
+            {% if task.status == 'DONE' %}<i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]"></i>{% endif %}
           </span>
           {% endif %}
 
           <div class="min-w-0">
-            <div class="text-sm font-medium {% if task.status == 'DONE' %}line-through text-[#64748B] dark:text-slate-500{% endif %} truncate">
+            <div class="text-sm font-semibold {% if task.status == 'DONE' %}line-through text-slate-400 dark:text-slate-500{% else %}text-slate-900 dark:text-white{% endif %} truncate">
               {{ task.title }}
             </div>
-            <div class="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#64748B]">
-              <span class="tabular-nums">{{ t.task_weight }}: {{ task.weight }}</span>
+            <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+              <span class="tabular-nums font-medium">{{ t.task_weight }}: {{ task.weight }}</span>
               {% if task.due_date %}
               <span class="tabular-nums">• {{ task.due_date|date:"Y-m-d" }}</span>
               {% endif %}
               {% for u in task.assigned_to.all %}
-              <span class="px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-slate-800 text-[10px]">{{ u.display_name }}</span>
+              <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">{{ u.display_name }}</span>
               {% endfor %}
             </div>
           </div>
@@ -84,7 +90,7 @@
             <select
               name="status"
               onchange="this.form.requestSubmit()"
-              class="h-7 px-2 text-[11px] font-medium rounded-full border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#090D16]"
+              class="h-8 px-2.5 text-[11px] font-semibold rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#090D16] focus:outline-none focus:border-[#2563EB]"
             >
               <option value="TODO" {% if task.status == 'TODO' %}selected{% endif %}>{% enum_label 'task_status' 'TODO' %}</option>
               <option value="IN_PROGRESS" {% if task.status == 'IN_PROGRESS' %}selected{% endif %}>{% enum_label 'task_status' 'IN_PROGRESS' %}</option>
@@ -103,8 +109,11 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="p-10 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] text-center">
-  <p class="text-sm font-semibold">{{ t.empty_tasks_title }}</p>
-  <p class="mt-1 text-xs text-[#64748B]">{{ t.empty_tasks_sub }}</p>
+<div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-12 text-center shadow-card">
+  <span class="mx-auto h-12 w-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-3">
+    <i data-lucide="list-todo" class="w-6 h-6"></i>
+  </span>
+  <p class="text-sm font-bold text-slate-900 dark:text-white">{{ t.empty_tasks_title }}</p>
+  <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ t.empty_tasks_sub }}</p>
 </div>
 {% endif %}

@@ -234,6 +234,9 @@ SPECTACULAR_SETTINGS = {
 # Smart Dual-URL Onboarding & Telegram Settings
 LAN_SERVER_URL = os.getenv("LAN_SERVER_URL", "http://192.168.1.50:8000").rstrip("/")
 REMOTE_SERVER_URL = os.getenv("REMOTE_SERVER_URL", "").rstrip("/")
+for _origin in (LAN_SERVER_URL, REMOTE_SERVER_URL):
+    if _origin and _origin.startswith(("http://", "https://")) and _origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_origin)
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_GROUP_CHAT_ID = os.getenv("TELEGRAM_GROUP_CHAT_ID", "").strip()
 

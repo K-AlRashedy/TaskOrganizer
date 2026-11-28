@@ -135,6 +135,8 @@ def set_language_view(request):
 @login_required
 def dashboard_view(request):
     today = timezone.localdate()
+    lang = get_ui_lang(request)
+    t = UI_STRINGS[lang]
     projects_qs = _visible_projects_for_user(request.user)
 
     open_statuses = [
@@ -164,9 +166,11 @@ def dashboard_view(request):
             DailyAttendance.Status.ERRAND,
         ],
     ).count()
+    presence_pct = round((on_duty / total_field) * 100) if total_field > 0 else 0
 
     priority_projects = list(
         projects_qs.filter(status__in=open_statuses)
+        .prefetch_related("assigned_members")
         .order_by("-updated_at")[:8]
     )
 
@@ -177,17 +181,21 @@ def dashboard_view(request):
         .order_by("-happened_at", "-created_at")[:10]
     )
 
+    greeting_text = t["greeting"].format(name=request.user.display_name)
+
     return render(
         request,
         "webapp/dashboard.html",
         {
             "active_nav": "dashboard",
+            "greeting_text": greeting_text,
             "today": today,
             "active_count": active_count,
             "blocked_count": blocked_count,
             "overdue_count": overdue_count,
             "on_duty": on_duty,
             "total_field": total_field,
+            "presence_pct": presence_pct,
             "priority_projects": priority_projects,
             "recent_updates": recent_updates,
         },

@@ -2,70 +2,100 @@
 {% load webapp_tags %}
 
 {% block title %}{{ t.team_title }}{% endblock %}
-{% block topbar_breadcrumb %}{{ t.nav_team_settings }}{% endblock %}
+{% block topbar_breadcrumb %}
+  <i data-lucide="users" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+  <span>{{ t.nav_team_settings }}</span>
+{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
+  <!-- Header & Actions -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
-      <h1 class="text-xl font-bold tracking-tight">{{ t.team_title }}</h1>
-      <p class="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">{{ t.team_members_heading }}</p>
+      <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">{{ t.team_title }}</h1>
+      <p class="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">{{ t.team_members_heading }}</p>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
         @click="$dispatch('open-qr-modal')"
-        class="h-9 px-3.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium inline-flex items-center gap-1.5"
+        class="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-sm shadow-blue-600/20 transition"
       >
-        {{ t.nav_mobile_qr }}
+        <i data-lucide="qr-code" class="w-4 h-4"></i>
+        <span>{{ t.nav_mobile_qr }}</span>
       </button>
       {% if request.user.is_staff or request.user.is_superuser %}
       <a
         href="/admin/accounts/user/"
         target="_blank"
-        class="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5"
+        class="h-10 px-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-2 shadow-card transition"
       >
-        {{ t.nav_admin_panel }}
+        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+        <span>{{ t.nav_admin_panel }}</span>
       </a>
       {% endif %}
     </div>
   </div>
 
-  <div class="rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] overflow-hidden">
+  <!-- Server Dual-URL Connection Bento Strip -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-5 shadow-card flex items-center gap-4">
+      <span class="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0">
+        <i data-lucide="wifi" class="w-5 h-5"></i>
+      </span>
+      <div class="min-w-0">
+        <div class="text-xs font-semibold text-slate-500">{{ t.qr_lan_label }}</div>
+        <div class="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white truncate tabular-nums">{{ lan_server_url|default:"-" }}</div>
+      </div>
+    </div>
+
+    <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-5 shadow-card flex items-center gap-4">
+      <span class="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-[#2563EB] dark:text-blue-400 inline-flex items-center justify-center shrink-0">
+        <i data-lucide="globe" class="w-5 h-5"></i>
+      </span>
+      <div class="min-w-0">
+        <div class="text-xs font-semibold text-slate-500">{{ t.qr_remote_label }}</div>
+        <div class="mt-0.5 font-mono text-sm font-bold text-[#2563EB] dark:text-blue-400 truncate tabular-nums">{{ remote_server_url|default:"-" }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Team Roster Table -->
+  <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden">
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
-        <thead class="bg-[#F8FAFC] dark:bg-[#090D16] border-b border-[#E2E8F0] dark:border-[#1F2937] text-xs font-medium text-[#64748B]">
+        <thead class="bg-slate-50/80 dark:bg-[#090D16] border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500">
           <tr>
-            <th class="py-3 px-4 text-start">{{ t.att_technician }}</th>
-            <th class="py-3 px-4 text-start">{{ t.login_username }}</th>
-            <th class="py-3 px-4 text-start">Role</th>
-            <th class="py-3 px-4 text-start">Phone</th>
-            <th class="py-3 px-4 text-center">Roster</th>
+            <th class="py-3.5 px-4 text-start">{{ t.att_technician }}</th>
+            <th class="py-3.5 px-4 text-start">{{ t.login_username }}</th>
+            <th class="py-3.5 px-4 text-start">Role</th>
+            <th class="py-3.5 px-4 text-start">Phone</th>
+            <th class="py-3.5 px-4 text-center">Roster</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#1F2937]">
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
           {% for m in members %}
-          <tr class="hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40">
-            <td class="py-3 px-4">
-              <div class="flex items-center gap-2.5">
-                <span class="h-7 w-7 rounded-full bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 text-[11px] font-semibold inline-flex items-center justify-center">
+          <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+            <td class="py-3.5 px-4">
+              <div class="flex items-center gap-3">
+                <span class="h-8 w-8 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 text-xs font-bold inline-flex items-center justify-center shrink-0">
                   {{ m|initials }}
                 </span>
                 <div>
-                  <div class="font-medium">{{ m.display_name }}</div>
-                  {% if m.job_title %}<div class="text-xs text-[#64748B]">{{ m.job_title }}</div>{% endif %}
+                  <div class="font-semibold text-slate-900 dark:text-white">{{ m.display_name }}</div>
+                  {% if m.job_title %}<div class="text-xs text-slate-500">{{ m.job_title }}</div>{% endif %}
                 </div>
               </div>
             </td>
-            <td class="py-3 px-4 font-mono text-xs text-[#64748B]">@{{ m.username }}</td>
-            <td class="py-3 px-4">{% status_pill 'role' m.role %}</td>
-            <td class="py-3 px-4 text-xs tabular-nums text-[#64748B]">{{ m.phone|default:"—" }}</td>
-            <td class="py-3 px-4 text-center">
+            <td class="py-3.5 px-4 font-mono text-xs text-slate-500">@{{ m.username }}</td>
+            <td class="py-3.5 px-4">{% status_pill 'role' m.role %}</td>
+            <td class="py-3.5 px-4 text-xs tabular-nums text-slate-500">{{ m.phone|default:"—" }}</td>
+            <td class="py-3.5 px-4 text-center">
               {% if m.is_active_field_member %}
-              <span class="h-2 w-2 rounded-full bg-[#10B981] inline-block"></span>
+              <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15"></span>
               {% else %}
-              <span class="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-700 inline-block"></span>
+              <span class="inline-flex h-2.5 w-2.5 rounded-full bg-slate-300 dark:bg-slate-700"></span>
               {% endif %}
             </td>
           </tr>

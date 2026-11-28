@@ -1,89 +1,98 @@
 {% load webapp_tags %}
 <div class="space-y-5" x-data="{ copied: false }">
 
-  <!-- Action Toolbar -->
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex items-center gap-2 text-xs text-[#64748B] tabular-nums">
-      <span class="font-semibold text-[#0F172A] dark:text-white">{{ t.rep_preview_title }}</span>
-      <span>• {{ summary.date }}</span>
+  <!-- Action Toolbar Card -->
+  <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-4 shadow-card flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 text-xs text-slate-500 tabular-nums">
+      <span class="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-[#2563EB] dark:text-blue-400 inline-flex items-center justify-center">
+        <i data-lucide="file-text" class="w-4 h-4"></i>
+      </span>
+      <div>
+        <div class="text-sm font-bold text-slate-900 dark:text-white">{{ t.rep_preview_title }}</div>
+        <div class="text-[11px] text-slate-500">{{ summary.date }}</div>
+      </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
-        @click="navigator.clipboard.writeText($refs.whatsappText.textContent.trim()); copied = true; setTimeout(() => copied = false, 2000)"
-        class="h-9 px-3.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+        @click="navigator.clipboard.writeText($refs.whatsappText.textContent.trim()); copied = true; document.body.dispatchEvent(new CustomEvent('showToast', { detail: { message: '{{ t.rep_copied|escapejs }}', level: 'success' } })); setTimeout(() => copied = false, 2000)"
+        class="h-9 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm shadow-blue-600/20 transition"
       >
-        <svg x-show="!copied" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-        <svg x-cloak x-show="copied" class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        <i x-show="!copied" data-lucide="copy" class="w-3.5 h-3.5"></i>
+        <i x-cloak x-show="copied" data-lucide="check" class="w-3.5 h-3.5 text-emerald-300"></i>
         <span x-text="copied ? '{{ t.rep_copied }}' : '{{ t.rep_copy_whatsapp }}'"></span>
       </button>
 
       <a
         href="{% url 'web-reports-pdf' %}?date={{ target_date|date:'Y-m-d' }}&lang={{ report_lang }}"
-        class="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+        class="h-9 px-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#090D16] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition"
       >
-        <svg class="w-4 h-4 text-[#BE123C]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
-        {{ t.rep_download_pdf }}
+        <i data-lucide="file-down" class="w-3.5 h-3.5 text-rose-600"></i>
+        <span>{{ t.rep_download_pdf }}</span>
       </a>
 
-      <form
-        hx-post="{% url 'web-reports-telegram' %}"
-        hx-swap="none"
-        class="inline"
-      >
+      <form hx-post="{% url 'web-reports-telegram' %}" hx-swap="none" class="inline">
         {% csrf_token %}
         <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
         <input type="hidden" name="lang" value="{{ report_lang }}">
         <button
           type="submit"
-          class="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+          class="h-9 px-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#090D16] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition"
         >
-          <svg class="w-4 h-4 text-[#2563EB]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><line x1="22" x2="11" y1="2" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-          {{ t.rep_send_telegram }}
+          <i data-lucide="send" class="w-3.5 h-3.5 text-[#2563EB]"></i>
+          <span>{{ t.rep_send_telegram }}</span>
         </button>
       </form>
     </div>
   </div>
 
-  <!-- Structured Summary + Raw Copyable Preview -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-    <div class="lg:col-span-7 p-6 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937]">
+  <!-- 2-Column Executive Summary Preview & Alert Cards -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div class="lg:col-span-7 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-6 shadow-card">
       <pre
         x-ref="whatsappText"
         dir="{% if report_lang == 'ar' %}rtl{% else %}ltr{% endif %}"
-        class="whitespace-pre-wrap font-sans text-xs sm:text-sm leading-relaxed text-[#0F172A] dark:text-slate-200"
+        class="whitespace-pre-wrap font-sans text-xs sm:text-sm leading-relaxed text-slate-800 dark:text-slate-200"
       >{{ summary.formatted_text }}</pre>
     </div>
 
     <div class="lg:col-span-5 space-y-4">
-      <div class="p-5 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] space-y-3">
+      <!-- Active Blockers Card -->
+      <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-5 shadow-card space-y-3">
         <div class="flex items-center justify-between">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-[#64748B]">{{ t.rep_blockers_title }}</h3>
-          <span class="text-xs font-bold tabular-nums text-[#B45309]">{{ summary.active_blockers|length }}</span>
+          <div class="flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-amber-500"></span>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{{ t.rep_blockers_title }}</h3>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-bold tabular-nums">{{ summary.active_blockers|length }}</span>
         </div>
         {% for b in summary.active_blockers %}
-        <div class="p-3 rounded-lg bg-[#FFFBEB] dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 text-xs space-y-1">
-          <div class="font-semibold">[{{ b.code }}] {{ b.title }}</div>
-          <div class="text-[#B45309] dark:text-amber-300">{{ b.blocker_reason }}</div>
+        <div class="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 text-xs space-y-1">
+          <div class="font-bold text-slate-900 dark:text-white">[{{ b.code }}] {{ b.title }}</div>
+          <div class="text-amber-800 dark:text-amber-300 leading-snug">{{ b.blocker_reason }}</div>
         </div>
         {% empty %}
-        <p class="text-xs text-[#64748B]">{{ t.no_data }}</p>
+        <p class="text-xs text-slate-400 py-2">{{ t.no_data }}</p>
         {% endfor %}
       </div>
 
-      <div class="p-5 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] space-y-3">
+      <!-- Overdue Projects Card -->
+      <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-5 shadow-card space-y-3">
         <div class="flex items-center justify-between">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-[#64748B]">{{ t.rep_overdue_title }}</h3>
-          <span class="text-xs font-bold tabular-nums text-[#BE123C]">{{ summary.overdue_projects|length }}</span>
+          <div class="flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-rose-500"></span>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{{ t.rep_overdue_title }}</h3>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 text-xs font-bold tabular-nums">{{ summary.overdue_projects|length }}</span>
         </div>
         {% for o in summary.overdue_projects %}
-        <div class="p-3 rounded-lg bg-[#FFF1F2] dark:bg-rose-500/10 border border-rose-200/80 dark:border-rose-500/25 text-xs flex items-center justify-between gap-2">
-          <div class="font-medium truncate">[{{ o.code }}] {{ o.title }}</div>
-          <span class="font-semibold text-[#BE123C] dark:text-rose-400 tabular-nums shrink-0">{{ o.target_date }}</span>
+        <div class="p-3.5 rounded-xl bg-rose-50/90 dark:bg-rose-500/10 border border-rose-200/80 dark:border-rose-500/25 text-xs flex items-center justify-between gap-2">
+          <div class="font-semibold text-slate-900 dark:text-white truncate">[{{ o.code }}] {{ o.title }}</div>
+          <span class="font-bold text-rose-700 dark:text-rose-400 tabular-nums shrink-0">{{ o.target_date }}</span>
         </div>
         {% empty %}
-        <p class="text-xs text-[#64748B]">{{ t.no_data }}</p>
+        <p class="text-xs text-slate-400 py-2">{{ t.no_data }}</p>
         {% endfor %}
       </div>
     </div>

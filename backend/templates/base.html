@@ -7,94 +7,98 @@
   <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
   <link rel="apple-touch-icon" href="{% static 'img/logo.png' %}">
 
-  <!-- Prevent dark-mode flash before first paint -->
+  <!-- Prevent Dark-Mode Flash Before First Paint -->
   <script>
     (function () {
-      const saved = localStorage.getItem('theme');
-      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (saved === 'dark' || (!saved && prefersDark)) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+      try {
+        var saved = localStorage.getItem('theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (saved === 'dark' || (!saved && prefersDark)) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      } catch (e) {}
     })();
   </script>
 
+  <!-- Google Fonts: Cairo (Arabic RTL) + Inter (English LTR) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Local Font Fallback (works offline on air-gapped factory LAN) -->
   <style>
-    @font-face {
-      font-family: 'Inter';
-      src: url("{% static 'fonts/Inter-Regular.ttf' %}") format('truetype');
-      font-weight: 400;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: 'Inter';
-      src: url("{% static 'fonts/Inter-Medium.ttf' %}") format('truetype');
-      font-weight: 500;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: 'Inter';
-      src: url("{% static 'fonts/Inter-SemiBold.ttf' %}") format('truetype');
-      font-weight: 600;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: 'Inter';
-      src: url("{% static 'fonts/Inter-Bold.ttf' %}") format('truetype');
-      font-weight: 700;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: 'Cairo';
-      src: url("{% static 'fonts/Cairo-Regular.ttf' %}") format('truetype');
-      font-weight: 400;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: 'Cairo';
-      src: url("{% static 'fonts/Cairo-SemiBold.ttf' %}") format('truetype');
-      font-weight: 600;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: 'Cairo';
-      src: url("{% static 'fonts/Cairo-Bold.ttf' %}") format('truetype');
-      font-weight: 700;
-      font-display: swap;
-    }
+    @font-face { font-family: 'Inter'; src: url("{% static 'fonts/Inter-Regular.ttf' %}") format('truetype'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url("{% static 'fonts/Inter-Medium.ttf' %}") format('truetype'); font-weight: 500; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url("{% static 'fonts/Inter-SemiBold.ttf' %}") format('truetype'); font-weight: 600; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url("{% static 'fonts/Inter-Bold.ttf' %}") format('truetype'); font-weight: 700; font-display: swap; }
+    @font-face { font-family: 'Cairo'; src: url("{% static 'fonts/Cairo-Regular.ttf' %}") format('truetype'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'Cairo'; src: url("{% static 'fonts/Cairo-SemiBold.ttf' %}") format('truetype'); font-weight: 600; font-display: swap; }
+    @font-face { font-family: 'Cairo'; src: url("{% static 'fonts/Cairo-Bold.ttf' %}") format('truetype'); font-weight: 700; font-display: swap; }
     [x-cloak] { display: none !important; }
-    .htmx-indicator { opacity: 0; transition: opacity 150ms ease; }
+    .htmx-indicator { opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
     .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
+    .bg-grid-slate {
+      background-image: linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    /* Subtle modern scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.55); }
   </style>
 
-  <script src="{% static 'vendor/tailwindcss.js' %}"></script>
+  <!-- Tailwind CSS CDN with Custom Executive SaaS Theme (+ offline local fallback) -->
+  <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ["{% if is_rtl %}Cairo{% else %}Inter{% endif %}", 'system-ui', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              DEFAULT: '#2563EB',
-              hover: '#1D4ED8',
-              soft: '#EFF6FF',
-            }
-          }
-        }
-      }
-    };
+    if (typeof tailwind === 'undefined') {
+      document.write('<script src="{% static "vendor/tailwindcss.js" %}"><\/script>');
+    }
   </script>
-  <script src="{% static 'vendor/htmx.min.js' %}"></script>
+  <script>
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["{% if is_rtl %}Cairo{% else %}Inter{% endif %}", 'Cairo', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            },
+            colors: {
+              canvas: { light: '#F8FAFC', dark: '#090D16' },
+              surface: { light: '#FFFFFF', dark: '#111827' },
+              sidebar: '#0B1120',
+              brand: {
+                50: '#EFF6FF',
+                100: '#DBEAFE',
+                500: '#3B82F6',
+                600: '#2563EB',
+                700: '#1D4ED8',
+              },
+            },
+            boxShadow: {
+              card: '0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.02)',
+              elevated: '0 12px 32px -8px rgba(15, 23, 42, 0.12), 0 4px 12px -4px rgba(15, 23, 42, 0.04)',
+            },
+          },
+        },
+      };
+    }
+  </script>
+
+  <!-- HTMX, Lucide Icons, QR Code, and Alpine.js (with offline local fallbacks) -->
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script>if (!window.htmx) document.write('<script src="{% static "vendor/htmx.min.js" %}"><\/script>');</script>
+  <script src="https://unpkg.com/lucide@latest"></script>
   <script src="{% static 'vendor/qrcode.min.js' %}"></script>
-  <script defer src="{% static 'vendor/alpine.min.js' %}"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" onerror="var s=document.createElement('script');s.src='{% static 'vendor/alpine.min.js' %}';document.head.appendChild(s);"></script>
 </head>
 
 <body
-  class="h-full bg-[#F8FAFC] text-[#0F172A] dark:bg-[#090D16] dark:text-[#F8FAFC] font-sans selection:bg-[#2563EB]/20"
+  class="min-h-full bg-[#F8FAFC] text-[#0F172A] dark:bg-[#090D16] dark:text-[#F8FAFC] font-sans selection:bg-blue-600/20 selection:text-blue-700 dark:selection:text-blue-300"
   hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
   x-data="appShell()"
   @open-update-drawer.window="openUpdateDrawer($event.detail)"
@@ -103,7 +107,7 @@
   @keydown.escape.window="closeAllOverlays()"
 >
   {% block shell %}
-  <div class="min-h-full flex">
+  <div class="min-h-screen flex">
 
     <!-- Mobile Sidebar Backdrop -->
     <div
@@ -111,102 +115,110 @@
       x-show="mobileMenuOpen"
       x-transition.opacity
       @click="mobileMenuOpen = false"
-      class="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-[1px] lg:hidden"
+      class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs lg:hidden"
     ></div>
 
-    <!-- Collapsible Executive Sidebar -->
+    <!-- Executive Dark-Slate Fixed Sidebar (w-64 / collapsible to 72px) -->
     <aside
       :class="[
-        sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64',
+        sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-64',
         mobileMenuOpen ? 'translate-x-0' : '{% if is_rtl %}translate-x-full{% else %}-translate-x-full{% endif %} lg:translate-x-0'
       ]"
-      class="fixed inset-y-0 start-0 z-50 w-64 flex flex-col bg-white dark:bg-[#111827] border-e border-[#E2E8F0] dark:border-[#1F2937] transition-all duration-200 ease-out"
+      class="fixed inset-y-0 start-0 z-50 w-64 flex flex-col bg-[#0B1120] text-slate-300 border-e border-slate-800/80 transition-all duration-200 ease-out"
     >
-      <!-- Brand Header -->
-      <div class="h-16 px-4 flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#1F2937]">
-        <a href="{% url 'web-dashboard' %}" class="flex items-center gap-3 min-w-0">
-          <img src="{% static 'img/logo.png' %}" alt="Logo" class="h-8 w-8 rounded-lg object-cover shrink-0 ring-1 ring-slate-900/10 dark:ring-white/10">
+      <!-- Sidebar Brand Header -->
+      <div class="h-16 px-4 flex items-center justify-between border-b border-slate-800/80">
+        <a href="{% url 'web-dashboard' %}" class="flex items-center gap-3 min-w-0 group">
+          <div class="relative shrink-0">
+            <img src="{% static 'img/logo.png' %}" alt="{{ t.app_name }}" class="h-9 w-9 rounded-xl object-cover ring-1 ring-white/15 shadow-sm group-hover:ring-blue-400/50 transition">
+          </div>
           <div x-show="!sidebarCollapsed" class="min-w-0">
-            <div class="text-sm font-semibold tracking-tight truncate">{{ t.app_name }}</div>
-            <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">{{ factory_name }}</div>
+            <div class="text-sm font-bold text-white tracking-tight truncate">{{ t.app_name }}</div>
+            <div class="text-[11px] text-slate-400 truncate">{{ factory_name }}</div>
           </div>
         </a>
         <button
           type="button"
           @click="toggleSidebar()"
-          class="hidden lg:inline-flex p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-slate-800"
-          title="Toggle Sidebar"
+          class="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+          title="Collapse Sidebar"
         >
-          <svg class="w-4 h-4 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-            <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>
-          </svg>
+          <i data-lucide="panel-left" class="w-4 h-4 rtl:-scale-x-100"></i>
+        </button>
+        <button
+          type="button"
+          @click="mobileMenuOpen = false"
+          class="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5"
+        >
+          <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <!-- Navigation Links -->
-      <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+      <!-- Sidebar Navigation -->
+      <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <div x-show="!sidebarCollapsed" class="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          {% if is_rtl %}مساحة العمل{% else %}Workspace{% endif %}
+        </div>
+
         <a
           href="{% url 'web-dashboard' %}"
-          class="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_nav == 'dashboard' %}bg-[#EFF6FF] text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-400{% else %}text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-slate-800/70{% endif %}"
+          class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'dashboard' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
         >
-          <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-            <rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>
-          </svg>
+          {% if active_nav == 'dashboard' %}<span class="absolute start-0 top-2 bottom-2 w-1 rounded-e-full bg-blue-500"></span>{% endif %}
+          <i data-lucide="layout-dashboard" class="w-[18px] h-[18px] shrink-0 {% if active_nav == 'dashboard' %}text-blue-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}"></i>
           <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_dashboard }}</span>
         </a>
 
         <a
           href="{% url 'web-projects' %}"
-          class="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_nav == 'projects' %}bg-[#EFF6FF] text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-400{% else %}text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-slate-800/70{% endif %}"
+          class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'projects' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
         >
-          <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-            <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/>
-          </svg>
+          {% if active_nav == 'projects' %}<span class="absolute start-0 top-2 bottom-2 w-1 rounded-e-full bg-blue-500"></span>{% endif %}
+          <i data-lucide="folder-kanban" class="w-[18px] h-[18px] shrink-0 {% if active_nav == 'projects' %}text-blue-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}"></i>
           <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_projects }}</span>
         </a>
 
         <a
           href="{% url 'web-attendance' %}"
-          class="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_nav == 'attendance' %}bg-[#EFF6FF] text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-400{% else %}text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-slate-800/70{% endif %}"
+          class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'attendance' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
         >
-          <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/>
-          </svg>
+          {% if active_nav == 'attendance' %}<span class="absolute start-0 top-2 bottom-2 w-1 rounded-e-full bg-blue-500"></span>{% endif %}
+          <i data-lucide="user-check" class="w-[18px] h-[18px] shrink-0 {% if active_nav == 'attendance' %}text-blue-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}"></i>
           <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_attendance }}</span>
         </a>
 
         {% if can_access_reports %}
         <a
           href="{% url 'web-reports' %}"
-          class="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_nav == 'reports' %}bg-[#EFF6FF] text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-400{% else %}text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-slate-800/70{% endif %}"
+          class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'reports' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
         >
-          <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>
-          </svg>
+          {% if active_nav == 'reports' %}<span class="absolute start-0 top-2 bottom-2 w-1 rounded-e-full bg-blue-500"></span>{% endif %}
+          <i data-lucide="file-bar-chart-2" class="w-[18px] h-[18px] shrink-0 {% if active_nav == 'reports' %}text-blue-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}"></i>
           <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_reports }}</span>
         </a>
         {% endif %}
 
         {% if can_view_team %}
-        <div class="pt-3 mt-3 border-t border-[#E2E8F0] dark:border-[#1F2937] space-y-1">
+        <div class="pt-4 mt-4 border-t border-slate-800/80 space-y-1">
+          <div x-show="!sidebarCollapsed" class="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            {% if is_rtl %}الإدارة والربط{% else %}Administration{% endif %}
+          </div>
+
           <a
             href="{% url 'web-team' %}"
-            class="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_nav == 'team' %}bg-[#EFF6FF] text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-400{% else %}text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-slate-800/70{% endif %}"
+            class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'team' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
           >
-            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
-            </svg>
+            {% if active_nav == 'team' %}<span class="absolute start-0 top-2 bottom-2 w-1 rounded-e-full bg-blue-500"></span>{% endif %}
+            <i data-lucide="users" class="w-[18px] h-[18px] shrink-0 {% if active_nav == 'team' %}text-blue-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}"></i>
             <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_team_settings }}</span>
           </a>
 
           <button
             type="button"
             @click="openQrModal(); mobileMenuOpen = false"
-            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-slate-800/70 transition-colors"
+            class="w-full group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.05] transition-all"
           >
-            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>
-            </svg>
+            <i data-lucide="qr-code" class="w-[18px] h-[18px] shrink-0 text-slate-400 group-hover:text-blue-400"></i>
             <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_mobile_qr }}</span>
           </button>
 
@@ -214,53 +226,67 @@
           <a
             href="/admin/"
             target="_blank"
-            class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:text-white dark:hover:bg-slate-800/70 transition-colors"
+            class="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.05] transition-all"
           >
-            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            </svg>
+            <i data-lucide="shield-check" class="w-[18px] h-[18px] shrink-0 text-slate-400 group-hover:text-emerald-400"></i>
             <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_admin_panel }}</span>
+            <i x-show="!sidebarCollapsed" data-lucide="arrow-up-right" class="w-3.5 h-3.5 ms-auto opacity-50"></i>
           </a>
           {% endif %}
         </div>
         {% endif %}
       </nav>
+
+      <!-- Sidebar Bottom Account Strip -->
+      <div class="p-3 border-t border-slate-800/80">
+        <div class="flex items-center gap-2.5 p-2 rounded-xl bg-white/[0.03] border border-slate-800/70">
+          <span class="h-8 w-8 rounded-lg bg-gradient-to-br from-blue-500 to-blue-700 text-white text-xs font-bold inline-flex items-center justify-center shrink-0">
+            {{ request.user|initials }}
+          </span>
+          <div x-show="!sidebarCollapsed" class="min-w-0 flex-1">
+            <div class="text-xs font-semibold text-white truncate">{{ request.user.display_name }}</div>
+            <div class="text-[10px] text-slate-400 truncate">{% enum_label 'role' request.user.role %}</div>
+          </div>
+          <form x-show="!sidebarCollapsed" action="{% url 'web-logout' %}" method="post">
+            {% csrf_token %}
+            <button type="submit" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors" title="{{ t.btn_logout }}">
+              <i data-lucide="log-out" class="w-4 h-4 rtl:-scale-x-100"></i>
+            </button>
+          </form>
+        </div>
+      </div>
     </aside>
 
-    <!-- Main Workspace Column -->
+    <!-- Main Content Column -->
     <div
-      :class="sidebarCollapsed ? 'lg:ps-[72px]' : 'lg:ps-64'"
+      :class="sidebarCollapsed ? 'lg:ps-[76px]' : 'lg:ps-64'"
       class="flex-1 flex flex-col min-w-0 transition-all duration-200 ease-out"
     >
-      <!-- Minimal Sticky Topbar -->
-      <header class="sticky top-0 z-30 h-16 bg-white/90 dark:bg-[#111827]/90 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#1F2937] px-4 sm:px-6 flex items-center justify-between gap-3">
+      <!-- Minimal Sticky Glass Topbar (h-16) -->
+      <header class="sticky top-0 z-30 h-16 bg-white/85 dark:bg-[#111827]/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <button
             type="button"
             @click="mobileMenuOpen = true"
-            class="lg:hidden p-2 -ms-2 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] dark:hover:bg-slate-800"
+            class="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/>
-            </svg>
+            <i data-lucide="menu" class="w-4 h-4"></i>
           </button>
-          <div class="flex items-center gap-2 text-sm font-semibold truncate">
+          <div class="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white truncate">
             {% block topbar_breadcrumb %}{{ t.nav_dashboard }}{% endblock %}
           </div>
         </div>
 
-        <!-- Global Quick Search + Controls -->
+        <!-- Right Controls: Quick Search, Primary CTA, AR/EN, Dark/Light, Profile -->
         <div class="flex items-center gap-2 sm:gap-2.5">
-          <form action="{% url 'web-projects' %}" method="get" class="hidden md:block relative w-60 lg:w-72">
-            <svg class="w-4 h-4 text-[#64748B] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-            </svg>
+          <form action="{% url 'web-projects' %}" method="get" class="hidden md:block relative w-56 lg:w-72">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
             <input
               type="search"
               name="q"
               value="{{ q|default:'' }}"
               placeholder="{{ t.search_placeholder }}"
-              class="w-full h-9 ps-9 pe-3 text-xs bg-[#F1F5F9] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] transition"
+              class="w-full h-9 ps-9 pe-3 text-xs bg-slate-100/80 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition"
             >
           </form>
 
@@ -268,102 +294,99 @@
           <button
             type="button"
             @click="openUpdateDrawer({})"
-            class="h-9 px-3 sm:px-3.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors shrink-0"
+            class="h-9 px-3.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm shadow-blue-600/20 transition-all shrink-0"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path d="M12 5v14M5 12h14"/>
-            </svg>
+            <i data-lucide="plus" class="w-4 h-4"></i>
             <span class="hidden sm:inline">{{ t.btn_log_update }}</span>
           </button>
           {% endif %}
 
-          <!-- Instant AR / EN Toggle -->
+          <!-- Instant AR / EN Language Toggle -->
           <form action="{% url 'web-set-language' %}" method="post" class="inline">
             {% csrf_token %}
             <input type="hidden" name="lang" value="{% if ui_lang == 'ar' %}en{% else %}ar{% endif %}">
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
             <button
               type="submit"
-              class="h-9 px-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-semibold tracking-wide transition-colors"
+              class="h-9 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111827] hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
             >
               {% if ui_lang == 'ar' %}EN{% else %}عربي{% endif %}
             </button>
           </form>
 
-          <!-- Light / Dark Toggle -->
+          <!-- Light / Dark Mode Toggle -->
           <button
             type="button"
             @click="toggleDark()"
-            class="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-[#64748B] dark:text-[#94A3B8] transition-colors"
-            title="Toggle Theme"
+            class="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111827] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
+            title="Toggle Light / Dark Theme"
           >
-            <svg x-show="!darkMode" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-            </svg>
-            <svg x-cloak x-show="darkMode" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
-            </svg>
+            <span x-show="!darkMode" class="inline-flex"><i data-lucide="moon" class="w-4 h-4"></i></span>
+            <span x-cloak x-show="darkMode" class="inline-flex"><i data-lucide="sun" class="w-4 h-4 text-amber-400"></i></span>
           </button>
 
-          <!-- User Profile Pill Dropdown -->
+          <!-- User Avatar Dropdown -->
           <div class="relative" x-data="{ open: false }">
             <button
               type="button"
               @click="open = !open"
               @click.outside="open = false"
-              class="h-9 ps-1.5 pe-2.5 rounded-full border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 inline-flex items-center gap-2 transition-colors"
+              class="h-9 ps-1.5 pe-2.5 rounded-full border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-2 transition-colors"
             >
-              <span class="h-6 w-6 rounded-full bg-[#2563EB] text-white text-[11px] font-semibold inline-flex items-center justify-center">
+              <span class="h-6 w-6 rounded-full bg-[#2563EB] text-white text-[11px] font-bold inline-flex items-center justify-center">
                 {{ request.user|initials }}
               </span>
-              <span class="hidden sm:inline text-xs font-medium max-w-[110px] truncate">{{ request.user.display_name }}</span>
-              <svg class="w-3.5 h-3.5 text-[#64748B]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path d="m6 9 6 6 6-6"/>
-              </svg>
+              <span class="hidden sm:inline text-xs font-semibold text-slate-700 dark:text-slate-200 max-w-[110px] truncate">{{ request.user.display_name }}</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
             </button>
 
             <div
               x-cloak
               x-show="open"
-              x-transition
-              class="absolute end-0 mt-2 w-60 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] shadow-lg py-2 z-50"
+              x-transition:enter="transition ease-out duration-150"
+              x-transition:enter-start="opacity-0 scale-95"
+              x-transition:enter-end="opacity-100 scale-100"
+              x-transition:leave="transition ease-in duration-100"
+              x-transition:leave-start="opacity-100 scale-100"
+              x-transition:leave-end="opacity-0 scale-95"
+              class="absolute end-0 mt-2 w-60 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-elevated py-2 z-50"
             >
-              <div class="px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#1F2937]">
-                <div class="text-sm font-semibold truncate">{{ request.user.display_name }}</div>
+              <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">
+                <div class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ request.user.display_name }}</div>
                 <div class="mt-1 flex items-center gap-2">
-                  <span class="text-xs text-[#64748B] dark:text-[#94A3B8]">@{{ request.user.username }}</span>
+                  <span class="text-xs text-slate-500 dark:text-slate-400 font-mono">@{{ request.user.username }}</span>
                   {% status_pill 'role' request.user.role %}
                 </div>
               </div>
-              {% if can_view_team %}
-              <button
-                type="button"
-                @click="open = false; openQrModal()"
-                class="w-full px-3.5 py-2 text-start text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 flex items-center gap-2"
-              >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/></svg>
-                {{ t.nav_mobile_qr }}
-              </button>
-              {% endif %}
-              <form action="{% url 'web-logout' %}" method="post">
-                {% csrf_token %}
+              <div class="py-1">
+                {% if can_view_team %}
                 <button
-                  type="submit"
-                  class="w-full px-3.5 py-2 text-start text-xs font-medium text-[#BE123C] dark:text-rose-400 hover:bg-[#FFF1F2] dark:hover:bg-rose-500/10 flex items-center gap-2"
+                  type="button"
+                  @click="open = false; openQrModal()"
+                  class="w-full px-4 py-2 text-start text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 flex items-center gap-2.5"
                 >
-                  <svg class="w-4 h-4 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>
-                  </svg>
-                  {{ t.btn_logout }}
+                  <i data-lucide="qr-code" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+                  {{ t.nav_mobile_qr }}
                 </button>
-              </form>
+                {% endif %}
+                <form action="{% url 'web-logout' %}" method="post">
+                  {% csrf_token %}
+                  <button
+                    type="submit"
+                    class="w-full px-4 py-2 text-start text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 flex items-center gap-2.5"
+                  >
+                    <i data-lucide="log-out" class="w-4 h-4 rtl:-scale-x-100"></i>
+                    {{ t.btn_logout }}
+                  </button>
+                </form>
+              </div>
             </div>
           </div>
         </div>
       </header>
 
-      <!-- Page Content -->
-      <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+      <!-- Workspace Canvas -->
+      <main class="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-[1440px] w-full mx-auto">
         {% block content %}{% endblock %}
       </main>
     </div>
@@ -372,7 +395,7 @@
   <!-- Global Slide-Over Drawer: + Log Field Update -->
   {% if can_log_updates %}
   <div x-cloak x-show="updateDrawerOpen" class="fixed inset-0 z-50 overflow-hidden">
-    <div x-show="updateDrawerOpen" x-transition.opacity @click="updateDrawerOpen = false" class="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"></div>
+    <div x-show="updateDrawerOpen" x-transition.opacity @click="updateDrawerOpen = false" class="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"></div>
     <div class="fixed inset-y-0 end-0 max-w-full flex ps-10">
       <div
         x-show="updateDrawerOpen"
@@ -382,12 +405,17 @@
         x-transition:leave="transform transition ease-in duration-150"
         x-transition:leave-start="translate-x-0"
         x-transition:leave-end="{% if is_rtl %}-translate-x-full{% else %}translate-x-full{% endif %}"
-        class="w-screen max-w-lg bg-white dark:bg-[#111827] border-s border-[#E2E8F0] dark:border-[#1F2937] shadow-2xl flex flex-col"
+        class="w-screen max-w-lg bg-white dark:bg-[#111827] border-s border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col"
       >
-        <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1F2937] flex items-center justify-between">
-          <h2 class="text-base font-semibold">{{ t.btn_log_update }}</h2>
-          <button type="button" @click="updateDrawerOpen = false" class="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] dark:hover:bg-slate-800">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <div class="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 inline-flex items-center justify-center">
+              <i data-lucide="clipboard-plus" class="w-4 h-4"></i>
+            </span>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">{{ t.btn_log_update }}</h2>
+          </div>
+          <button type="button" @click="updateDrawerOpen = false" class="h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
 
@@ -400,7 +428,7 @@
         >
           {% csrf_token %}
           <div>
-            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.update_project }} *</label>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.update_project }} *</label>
             <select
               name="project"
               required
@@ -408,7 +436,7 @@
               hx-get="{% url 'web-project-tasks-options' %}"
               hx-target="#drawer-task-select"
               hx-trigger="change"
-              class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
+              class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition"
             >
               {% for gp in global_projects %}
               <option value="{{ gp.id }}">[{{ gp.code }}] {{ gp.title }}</option>
@@ -416,12 +444,12 @@
             </select>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.update_type }}</label>
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.update_type }}</label>
               <select
                 name="update_type"
-                class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
+                class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition"
               >
                 <option value="PROGRESS">{% enum_label 'update_type' 'PROGRESS' %}</option>
                 <option value="ISSUE">{% enum_label 'update_type' 'ISSUE' %}</option>
@@ -432,11 +460,11 @@
               </select>
             </div>
             <div>
-              <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.update_task_optional }}</label>
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.update_task_optional }}</label>
               <select
                 id="drawer-task-select"
                 name="task"
-                class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
+                class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition"
               >
                 <option value="">{{ t.update_general }}</option>
               </select>
@@ -444,51 +472,44 @@
           </div>
 
           <div>
-            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.update_location_note }}</label>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.update_location_note }}</label>
             <input
               type="text"
               name="location_note"
               placeholder="{{ t.update_location_placeholder }}"
-              class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
+              class="w-full h-10 px-3.5 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition"
             >
           </div>
 
           <div>
-            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.update_description }} *</label>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.update_description }} *</label>
             <textarea
               name="description"
               rows="4"
               required
               placeholder="{{ t.update_description_placeholder }}"
-              class="w-full p-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
+              class="w-full p-3.5 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition"
             ></textarea>
           </div>
 
-          <!-- Multi-Photo Upload with Instant Client Preview -->
+          <!-- Multi-Photo Drag/Drop Uploader -->
           <div>
-            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.update_photos }}</label>
-            <label class="flex flex-col items-center justify-center p-4 border border-dashed border-[#CBD5E1] dark:border-slate-700 rounded-xl bg-[#F8FAFC] dark:bg-[#090D16] hover:border-[#2563EB] cursor-pointer transition-colors">
-              <svg class="w-6 h-6 text-[#64748B] mb-1" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>
-              </svg>
-              <span class="text-xs text-[#64748B] dark:text-[#94A3B8]">{{ t.update_photos_hint }}</span>
-              <input
-                type="file"
-                name="photos"
-                multiple
-                accept="image/*"
-                class="hidden"
-                @change="handleDrawerPhotos($event)"
-              >
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.update_photos }}</label>
+            <label class="flex flex-col items-center justify-center p-5 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl bg-slate-50/70 dark:bg-[#090D16] hover:border-blue-500 hover:bg-blue-50/30 dark:hover:bg-blue-500/5 cursor-pointer transition-all">
+              <span class="h-10 w-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 inline-flex items-center justify-center mb-2 shadow-xs">
+                <i data-lucide="image-plus" class="w-5 h-5"></i>
+              </span>
+              <span class="text-xs font-medium text-slate-600 dark:text-slate-400 text-center">{{ t.update_photos_hint }}</span>
+              <input type="file" name="photos" multiple accept="image/*" class="hidden" @change="handleDrawerPhotos($event)">
             </label>
 
             <template x-if="stagedPhotos.length > 0">
               <div class="mt-3 space-y-2">
                 <template x-for="(ph, idx) in stagedPhotos" :key="idx">
-                  <div class="flex items-center gap-3 p-2 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-[#F8FAFC] dark:bg-[#090D16]">
-                    <img :src="ph.preview" class="h-12 w-12 rounded-md object-cover shrink-0">
+                  <div class="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090D16]">
+                    <img :src="ph.preview" class="h-12 w-12 rounded-lg object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700">
                     <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <select name="photo_tags" class="h-8 px-2 text-xs rounded-md border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827]">
+                      <select name="photo_tags" class="h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827]">
                         <option value="GENERAL">{% enum_label 'photo_tag' 'GENERAL' %}</option>
                         <option value="BEFORE">{% enum_label 'photo_tag' 'BEFORE' %}</option>
                         <option value="DURING">{% enum_label 'photo_tag' 'DURING' %}</option>
@@ -496,7 +517,7 @@
                         <option value="DEFECT">{% enum_label 'photo_tag' 'DEFECT' %}</option>
                         <option value="DRAWING">{% enum_label 'photo_tag' 'DRAWING' %}</option>
                       </select>
-                      <input type="text" name="photo_captions" placeholder="..." class="h-8 px-2 text-xs rounded-md border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827]">
+                      <input type="text" name="photo_captions" placeholder="..." class="h-8 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827]">
                     </div>
                   </div>
                 </template>
@@ -504,16 +525,16 @@
             </template>
           </div>
 
-          <div class="pt-3 border-t border-[#E2E8F0] dark:border-[#1F2937] flex items-center justify-end gap-2">
-            <button type="button" @click="updateDrawerOpen = false" class="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] text-xs font-medium hover:bg-[#F1F5F9] dark:hover:bg-slate-800">
+          <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-end gap-2.5">
+            <button type="button" @click="updateDrawerOpen = false" class="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
               {{ t.btn_cancel }}
             </button>
             <button
               type="submit"
               :disabled="submittingUpdate"
-              class="h-9 px-4 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-xs font-medium inline-flex items-center gap-2"
+              class="h-9 px-5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 shadow-sm shadow-blue-600/20 transition-all"
             >
-              <svg x-show="submittingUpdate" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+              <svg x-cloak x-show="submittingUpdate" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/>
               </svg>
               <span x-text="submittingUpdate ? '{{ t.btn_saving }}' : '{{ t.update_submit }}'"></span>
@@ -525,31 +546,31 @@
   </div>
   {% endif %}
 
-  <!-- Mobile Setup QR Modal -->
+  <!-- Mobile App QR Provisioning Modal -->
   {% if can_view_team %}
   <div x-cloak x-show="qrModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div x-show="qrModalOpen" x-transition.opacity @click="qrModalOpen = false" class="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"></div>
-    <div x-show="qrModalOpen" x-transition class="relative w-full max-w-md rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] p-6 shadow-xl">
+    <div x-show="qrModalOpen" x-transition.opacity @click="qrModalOpen = false" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"></div>
+    <div x-show="qrModalOpen" x-transition class="relative w-full max-w-md rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-6 shadow-elevated">
       <div class="flex items-start justify-between gap-4">
         <div>
-          <h3 class="text-base font-semibold">{{ t.qr_modal_title }}</h3>
-          <p class="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">{{ t.qr_modal_desc }}</p>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ t.qr_modal_title }}</h3>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{{ t.qr_modal_desc }}</p>
         </div>
-        <button type="button" @click="qrModalOpen = false" class="p-1 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] dark:hover:bg-slate-800">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <button type="button" @click="qrModalOpen = false" class="h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <div class="my-5 flex justify-center">
-        <div id="qr-canvas-box" class="p-4 bg-white rounded-xl border border-[#E2E8F0]"></div>
+      <div class="my-6 flex justify-center">
+        <div id="qr-canvas-box" class="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs"></div>
       </div>
       <div class="space-y-2 text-xs">
-        <div class="flex items-center justify-between p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937]">
-          <span class="text-[#64748B]">{{ t.qr_lan_label }}</span>
-          <code class="font-mono text-[11px] tabular-nums">{{ lan_server_url|default:"-" }}</code>
+        <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800">
+          <span class="text-slate-500 font-medium">{{ t.qr_lan_label }}</span>
+          <code class="font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 tabular-nums truncate">{{ lan_server_url|default:"-" }}</code>
         </div>
-        <div class="flex items-center justify-between p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937]">
-          <span class="text-[#64748B]">{{ t.qr_remote_label }}</span>
-          <code class="font-mono text-[11px] tabular-nums">{{ remote_server_url|default:"-" }}</code>
+        <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800">
+          <span class="text-slate-500 font-medium">{{ t.qr_remote_label }}</span>
+          <code class="font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400 tabular-nums truncate">{{ remote_server_url|default:"-" }}</code>
         </div>
       </div>
     </div>
@@ -557,32 +578,46 @@
   {% endif %}
 
   <!-- Fullscreen Photo Lightbox Modal -->
-  <div x-cloak x-show="lightboxOpen" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4">
-    <button type="button" @click="lightboxOpen = false" class="absolute top-4 end-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white">
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+  <div x-cloak x-show="lightboxOpen" class="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex flex-col items-center justify-center p-4" @click.self="lightboxOpen = false">
+    <button type="button" @click="lightboxOpen = false" class="absolute top-5 end-5 h-10 w-10 inline-flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition">
+      <i data-lucide="x" class="w-5 h-5"></i>
     </button>
-    <img :src="lightboxUrl" class="max-h-[82vh] max-w-[92vw] rounded-xl object-contain shadow-2xl">
-    <div x-show="lightboxCaption" class="mt-3 px-4 py-2 rounded-full bg-white/10 text-white text-xs font-medium" x-text="lightboxCaption"></div>
+    <img :src="lightboxUrl" class="max-h-[82vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl ring-1 ring-white/15">
+    <div x-show="lightboxCaption" class="mt-4 px-4 py-2 rounded-full bg-white/10 backdrop-blur-sm text-white text-xs font-medium" x-text="lightboxCaption"></div>
   </div>
   {% endblock shell %}
 
-  <!-- Sleek Non-Intrusive Toast Stack -->
-  <div class="fixed bottom-4 end-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+  <!-- Executive Non-Intrusive Toast Stack -->
+  <div class="fixed bottom-5 end-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
     <template x-for="toast in toasts" :key="toast.id">
       <div
-        x-transition
-        class="pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#0F172A] dark:bg-white text-white dark:text-[#0F172A] text-xs font-medium shadow-lg border border-white/10 dark:border-slate-200"
+        x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="opacity-0 translate-y-2"
+        x-transition:enter-end="opacity-100 translate-y-0"
+        x-transition:leave="transition ease-in duration-150"
+        x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0"
+        class="pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#0F172A] dark:bg-white text-white dark:text-[#0F172A] text-xs font-semibold shadow-elevated border border-white/10 dark:border-slate-200"
       >
         <span
           class="h-2 w-2 rounded-full shrink-0"
-          :class="toast.level.includes('warning') || toast.level.includes('error') ? 'bg-[#F59E0B]' : 'bg-[#10B981]'"
+          :class="toast.level.includes('warning') || toast.level.includes('error') ? 'bg-amber-400' : 'bg-emerald-400'"
         ></span>
-        <span class="flex-1" x-text="toast.message"></span>
+        <span class="flex-1 leading-snug" x-text="toast.message"></span>
       </div>
     </template>
   </div>
 
   <script>
+    function refreshLucideIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+    document.addEventListener('DOMContentLoaded', refreshLucideIcons);
+    document.body.addEventListener('htmx:afterSwap', refreshLucideIcons);
+    document.body.addEventListener('htmx:afterSettle', refreshLucideIcons);
+
     function appShell() {
       return {
         darkMode: document.documentElement.classList.contains('dark'),
@@ -607,11 +642,13 @@
               this.pushToast(e.detail.message, e.detail.level || 'success');
             }
           });
+          this.$nextTick(() => refreshLucideIcons());
         },
         toggleDark() {
           this.darkMode = !this.darkMode;
           document.documentElement.classList.toggle('dark', this.darkMode);
           localStorage.setItem('theme', this.darkMode ? 'dark' : 'light');
+          this.$nextTick(() => refreshLucideIcons());
         },
         toggleSidebar() {
           this.sidebarCollapsed = !this.sidebarCollapsed;
@@ -621,12 +658,15 @@
           if (detail && detail.projectId) {
             this.updateProjectId = String(detail.projectId);
             setTimeout(() => {
-              htmx.ajax('GET', "{% url 'web-project-tasks-options' %}?project=" + this.updateProjectId, '#drawer-task-select');
+              if (window.htmx) {
+                htmx.ajax('GET', "{% url 'web-project-tasks-options' %}?project=" + this.updateProjectId, '#drawer-task-select');
+              }
             }, 30);
           }
           this.stagedPhotos = [];
           this.submittingUpdate = false;
           this.updateDrawerOpen = true;
+          this.$nextTick(() => refreshLucideIcons());
         },
         handleDrawerPhotos(event) {
           const files = Array.from(event.target.files || []);
@@ -644,13 +684,14 @@
                 box.innerHTML = '';
                 new QRCode(box, {
                   text: '{{ qr_payload_json|escapejs }}',
-                  width: 196,
-                  height: 196,
+                  width: 204,
+                  height: 204,
                   colorDark: '#0F172A',
                   colorLight: '#FFFFFF',
                 });
                 this.qrRendered = true;
               }
+              refreshLucideIcons();
             });
           }
         },
@@ -672,7 +713,7 @@
           setTimeout(() => {
             this.toasts = this.toasts.filter((t) => t.id !== id);
           }, 3800);
-        }
+        },
       };
     }
   </script>
