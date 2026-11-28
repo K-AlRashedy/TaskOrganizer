@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Smart Dual-URL Android Network Security Policy:
+  - Enforces HTTPS globally (base-config cleartextTrafficPermitted="false"),
+    including all external Tailscale Funnel domains (*.ts.net).
+  - Permits cleartext HTTP ONLY for local RFC1918 factory LAN addresses and loopback.
+  NOTE: Android NetworkSecurityConfig requires explicit IP literals or hostnames;
+  if your Windows Server uses a custom static LAN IP outside the defaults below,
+  add its IP as a <domain> entry inside the LAN <domain-config> block.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Enforce strict HTTPS for Tailscale Funnel external domains -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">ts.net</domain>
+    </domain-config>
+
+    <!-- Allow cleartext HTTP exclusively on local loopback & RFC1918 factory LAN hosts -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">localhost</domain>
+        <domain includeSubdomains="true">local</domain>
+        <domain includeSubdomains="true">lan</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <!-- Common Factory Static LAN Server IPs (RFC1918) -->
+        <domain includeSubdomains="false">10.3.16.11</domain>
+        <domain includeSubdomains="false">10.3.32.32</domain>
+        <domain includeSubdomains="false">192.168.1.50</domain>
+        <domain includeSubdomains="false">192.168.1.10</domain>
+        <domain includeSubdomains="false">192.168.1.20</domain>
+        <domain includeSubdomains="false">192.168.1.100</domain>
+        <domain includeSubdomains="false">192.168.0.50</domain>
+        <domain includeSubdomains="false">192.168.0.100</domain>
+        <domain includeSubdomains="false">10.0.0.50</domain>
+        <domain includeSubdomains="false">10.0.1.50</domain>
+        <domain includeSubdomains="false">172.16.0.50</domain>
+    </domain-config>
+</network-security-config>

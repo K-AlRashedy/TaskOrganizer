@@ -1,0 +1,113 @@
+from django.conf import settings
+from django.contrib import admin
+from django.urls import include, path, re_path
+from django.views.static import serve
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularRedocView,
+    SpectacularSwaggerView,
+)
+from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from apps.accounts.views import (
+    HealthCheckView,
+    LoginView,
+    MeView,
+    SetupQRPayloadView,
+    UserViewSet,
+)
+from apps.attendance.views import (
+    AttendanceBulkUpsertView,
+    AttendanceHistoryView,
+    AttendanceMonthlyReportView,
+    DailyAttendanceView,
+)
+from apps.projects.views import (
+    DashboardSummaryView,
+    ProjectTasksListCreateView,
+    ProjectUpdateViewSet,
+    ProjectViewSet,
+    TaskViewSet,
+    UpdateCommentsView,
+    UpdatePhotosView,
+)
+from apps.reports.views import (
+    DailySummaryPDFView,
+    DailySummarySendTelegramView,
+    DailySummaryView,
+)
+
+router = DefaultRouter()
+router.register(r"users", UserViewSet, basename="user")
+router.register(r"projects", ProjectViewSet, basename="project")
+router.register(r"tasks", TaskViewSet, basename="task")
+router.register(r"updates", ProjectUpdateViewSet, basename="project-update")
+
+api_v1_patterns = [
+    # Health & Smart Dual-URL QR Setup
+    path("health/", HealthCheckView.as_view(), name="api-health"),
+    path("setup/qr-payload/", SetupQRPayloadView.as_view(), name="api-setup-qr"),
+    # Auth & Profile
+    path("auth/login/", LoginView.as_view(), name="auth-login"),
+    path("auth/refresh/", TokenRefreshView.as_view(), name="auth-refresh"),
+    path("auth/me/", MeView.as_view(), name="auth-me"),
+    # Dashboard
+    path("dashboard/summary/", DashboardSummaryView.as_view(), name="dashboard-summary"),
+    # Nested Project Tasks, Update Photos & Update Comments
+    path(
+        "projects/<int:project_id>/tasks/",
+        ProjectTasksListCreateView.as_view(),
+        name="project-tasks",
+    ),
+    path(
+        "updates/<int:update_id>/photos/",
+        UpdatePhotosView.as_view(),
+        name="update-photos",
+    ),
+    path(
+        "updates/<int:update_id>/comments/",
+        UpdateCommentsView.as_view(),
+        name="update-comments",
+    ),
+    # Attendance & Monthly Reports
+    path("attendance/daily/", DailyAttendanceView.as_view(), name="attendance-daily"),
+    path("attendance/history/", AttendanceHistoryView.as_view(), name="attendance-history"),
+    path(
+        "attendance/bulk-upsert/",
+        AttendanceBulkUpsertView.as_view(),
+        name="attendance-bulk-upsert",
+    ),
+    path(
+        "attendance/monthly-report/",
+        AttendanceMonthlyReportView.as_view(),
+        name="attendance-monthly-report",
+    ),
+    # Daily Summary & RTL PDF Reports
+    path("reports/daily-summary/", DailySummaryView.as_view(), name="reports-daily-summary"),
+    path(
+        "reports/daily-summary/pdf/",
+        DailySummaryPDFView.as_view(),
+        name="reports-daily-summary-pdf",
+    ),
+    path(
+        "reports/daily-summary/send-telegram/",
+        DailySummarySendTelegramView.as_view(),
+        name="reports-daily-summary-telegram",
+    ),
+    # Router ViewSets (/users/, /projects/, /tasks/, /updates/)
+    path("", include(router.urls)),
+]
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
+    path("api/v1/", include(api_v1_patterns)),
+]
+
+if settings.DEBUG or getattr(settings, "SERVE_MEDIA", True):
+    urlpatterns += [
+        re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+    ]

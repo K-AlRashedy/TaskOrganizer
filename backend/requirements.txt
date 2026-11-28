@@ -1,0 +1,30 @@
+# Core Django & DRF
+Django>=5.1,<5.3
+djangorestframework>=3.15.2
+djangorestframework-simplejwt>=5.3.1
+django-filter>=24.3
+django-cors-headers>=4.6.0
+drf-spectacular>=0.27.2
+
+# Modern Admin Interface
+django-unfold>=0.40.0
+
+# Database & Configuration
+dj-database-url>=2.3.0
+psycopg[binary]>=3.2.3
+python-dotenv>=1.0.1
+
+# Production Windows WSGI & Static Serving
+waitress>=3.0.1
+whitenoise>=6.8.2
+
+# Media Processing
+Pillow>=11.0.0
+
+# RTL PDF Reports (Pure-Python, Windows-Friendly)
+reportlab>=4.2.5
+arabic-reshaper>=3.0.0
+python-bidi>=0.6.0
+
+# Telegram Bot Notifications
+requests>=2.32.3
