@@ -6,6 +6,7 @@ import '../../core/config/connection_manager.dart';
 import '../../core/l10n/generated/app_localizations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
+import '../../core/widgets/ui_kit.dart';
 import 'auth_provider.dart';
 import 'qr_scanner_screen.dart';
 
@@ -53,6 +54,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final prefs = ref.watch(appPreferencesProvider);
     final conn = ref.watch(connectionManagerProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
 
     String? errorMsg;
     if (auth.errorKey == 'invalid_credentials') {
@@ -62,53 +64,99 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     return Scaffold(
+      backgroundColor: AppColors.canvas(isDark),
       body: SafeArea(
         child: Column(
           children: [
-            // Minimalist Corner Bar (Language + Theme)
+            // Minimal Corner Bar: Instant AR/EN Switch + Dark/Light Toggle
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  OutlinedButton(
-                    onPressed: () => ref
+                  const Spacer(),
+                  _PillControlButton(
+                    onTap: () => ref
                         .read(appPreferencesProvider.notifier)
                         .toggleLanguage(),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.translate_rounded,
+                          size: 15,
+                          color: AppColors.primaryBlue,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          prefs.isArabic ? 'English' : 'العربية',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary(isDark),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: Text(
-                      prefs.isArabic ? 'English' : 'العربية',
-                      style: const TextStyle(fontSize: 12.5),
+                  ),
+                  const SizedBox(width: 8),
+                  _PillControlButton(
+                    onTap: () => ref
+                        .read(appPreferencesProvider.notifier)
+                        .setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark),
+                    child: Icon(
+                      isDark
+                          ? Icons.light_mode_rounded
+                          : Icons.dark_mode_rounded,
+                      size: 17,
+                      color: isDark ? AppColors.warning : muted,
                     ),
                   ),
                 ],
               ),
             ),
 
-            // Minimalist Centered Executive Login Form
+            // Centered Executive Login Area
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                      const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 380),
+                    constraints: const BoxConstraints(maxWidth: 400),
                     child: Form(
                       key: _formKey,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // Modern Centered Brand Emblem
                           Center(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: Image.asset(
-                                'assets/images/app_logo.png',
-                                width: 56,
-                                height: 56,
-                                fit: BoxFit.cover,
+                            child: Container(
+                              width: 72,
+                              height: 72,
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface(isDark),
+                                borderRadius: BorderRadius.circular(22),
+                                border: Border.all(
+                                  color: AppColors.primaryBlue
+                                      .withValues(alpha: 0.22),
+                                  width: 1.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.primaryBlue
+                                        .withValues(alpha: isDark ? 0.22 : 0.12),
+                                    blurRadius: 24,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(17),
+                                child: Image.asset(
+                                  'assets/images/app_logo.png',
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
                           ),
@@ -116,115 +164,146 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           Text(
                             l10n.appTitle,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
+                              color: AppColors.textPrimary(isDark),
                             ),
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            l10n.loginTitle,
+                            l10n.loginSubtitle,
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 13.5,
-                              color: isDark
-                                  ? AppColors.darkTextSecondary
-                                  : AppColors.lightTextSecondary,
+                              fontSize: 13,
+                              height: 1.4,
+                              color: muted,
                             ),
                           ),
-                          const SizedBox(height: 28),
+                          const SizedBox(height: 26),
 
-                          // Crisp Surface Card
-                          Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(20),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  TextFormField(
-                                    controller: _usernameCtrl,
-                                    textInputAction: TextInputAction.next,
-                                    decoration: InputDecoration(
-                                      labelText: l10n.usernameLabel,
-                                      prefixIcon: const Icon(
-                                        Icons.person_outline_rounded,
-                                        size: 20,
+                          // Crisp Surface Form Card (0 elevation, 1px hairline border)
+                          AppCard(
+                            padding: const EdgeInsets.all(22),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  l10n.loginTitle,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.2,
+                                    color: AppColors.textPrimary(isDark),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                TextFormField(
+                                  controller: _usernameCtrl,
+                                  textInputAction: TextInputAction.next,
+                                  decoration: InputDecoration(
+                                    labelText: l10n.usernameLabel,
+                                    prefixIcon: const Icon(
+                                      Icons.person_outline_rounded,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
+                                          ? l10n.fieldRequired
+                                          : null,
+                                ),
+                                const SizedBox(height: 14),
+                                TextFormField(
+                                  controller: _passwordCtrl,
+                                  obscureText: _obscurePassword,
+                                  textInputAction: TextInputAction.done,
+                                  onFieldSubmitted: (_) => _submitLogin(),
+                                  decoration: InputDecoration(
+                                    labelText: l10n.passwordLabel,
+                                    prefixIcon: const Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 20,
+                                    ),
+                                    suffixIcon: IconButton(
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                        size: 19,
+                                      ),
+                                      onPressed: () => setState(
+                                        () => _obscurePassword =
+                                            !_obscurePassword,
                                       ),
                                     ),
-                                    validator: (v) =>
-                                        (v == null || v.trim().isEmpty)
-                                            ? l10n.fieldRequired
-                                            : null,
                                   ),
+                                  validator: (v) => (v == null || v.isEmpty)
+                                      ? l10n.fieldRequired
+                                      : null,
+                                ),
+                                if (errorMsg != null) ...[
                                   const SizedBox(height: 14),
-                                  TextFormField(
-                                    controller: _passwordCtrl,
-                                    obscureText: _obscurePassword,
-                                    textInputAction: TextInputAction.done,
-                                    onFieldSubmitted: (_) => _submitLogin(),
-                                    decoration: InputDecoration(
-                                      labelText: l10n.passwordLabel,
-                                      prefixIcon: const Icon(
-                                        Icons.lock_outline_rounded,
-                                        size: 20,
-                                      ),
-                                      suffixIcon: IconButton(
-                                        icon: Icon(
-                                          _obscurePassword
-                                              ? Icons.visibility_outlined
-                                              : Icons.visibility_off_outlined,
-                                          size: 19,
-                                        ),
-                                        onPressed: () => setState(
-                                          () => _obscurePassword =
-                                              !_obscurePassword,
-                                        ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 11,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? AppColors.danger
+                                              .withValues(alpha: 0.14)
+                                          : AppColors.dangerBg,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: AppColors.danger
+                                            .withValues(alpha: 0.35),
                                       ),
                                     ),
-                                    validator: (v) => (v == null || v.isEmpty)
-                                        ? l10n.fieldRequired
-                                        : null,
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.error_outline_rounded,
+                                          size: 17,
+                                          color: AppColors.danger,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            errorMsg,
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? const Color(0xFFFB7185)
+                                                  : AppColors.dangerText,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  if (errorMsg != null) ...[
-                                    const SizedBox(height: 14),
-                                    Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.dangerBg,
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: AppColors.danger
-                                              .withValues(alpha: 0.3),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        errorMsg,
-                                        style: const TextStyle(
-                                          color: AppColors.dangerText,
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 18),
-                                  FilledButton(
+                                ],
+                                const SizedBox(height: 20),
+                                SizedBox(
+                                  height: 52,
+                                  child: FilledButton(
                                     onPressed:
                                         auth.isLoading ? null : _submitLogin,
                                     child: auth.isLoading
                                         ? const SizedBox(
-                                            width: 18,
-                                            height: 18,
+                                            width: 20,
+                                            height: 20,
                                             child: CircularProgressIndicator(
-                                              strokeWidth: 2,
+                                              strokeWidth: 2.2,
                                               color: Colors.white,
                                             ),
                                           )
                                         : Text(l10n.signInButton),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -235,50 +314,88 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
 
-            // Discreet Server Settings / Scan QR Footer Link
+            // Discreet Bottom Server Settings & QR Scan Pill
             Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: TextButton.icon(
-                onPressed: _openServerSettingsSheet,
-                icon: Icon(
-                  Icons.tune_rounded,
-                  size: 16,
-                  color: isDark
-                      ? AppColors.darkTextSecondary
-                      : AppColors.lightTextSecondary,
-                ),
-                label: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '${l10n.serverSettings} / ${l10n.scanQrSetup}',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.lightTextSecondary,
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: _openServerSettingsSheet,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface(isDark),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.border(isDark)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.qr_code_scanner_rounded,
+                        size: 16,
+                        color: AppColors.primaryBlue,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    StatusPill(
-                      label: switch (conn.mode) {
-                        ConnectionMode.lan => l10n.connLan,
-                        ConnectionMode.remote => l10n.connRemote,
-                        ConnectionMode.checking => l10n.connChecking,
-                        ConnectionMode.offline => l10n.connOffline,
-                      },
-                      color: switch (conn.mode) {
-                        ConnectionMode.lan => AppColors.success,
-                        ConnectionMode.remote => AppColors.primaryBlue,
-                        ConnectionMode.checking => AppColors.muted,
-                        ConnectionMode.offline => AppColors.warning,
-                      },
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '${l10n.serverSettings} & ${l10n.scanQrSetup}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: muted,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      StatusPill(
+                        compact: true,
+                        label: switch (conn.mode) {
+                          ConnectionMode.lan => l10n.connLan,
+                          ConnectionMode.remote => l10n.connRemote,
+                          ConnectionMode.checking => l10n.connChecking,
+                          ConnectionMode.offline => l10n.connOffline,
+                        },
+                        color: switch (conn.mode) {
+                          ConnectionMode.lan => AppColors.success,
+                          ConnectionMode.remote => AppColors.primaryBlue,
+                          ConnectionMode.checking => AppColors.muted,
+                          ConnectionMode.offline => AppColors.warning,
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PillControlButton extends StatelessWidget {
+  const _PillControlButton({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: AppColors.surface(isDark),
+      shape: StadiumBorder(
+        side: BorderSide(color: AppColors.border(isDark)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: child,
         ),
       ),
     );
@@ -355,11 +472,12 @@ class _ServerSettingsBottomSheetState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
-        16,
+        14,
         20,
         MediaQuery.of(context).viewInsets.bottom + 24,
       ),
@@ -368,22 +486,51 @@ class _ServerSettingsBottomSheetState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.muted.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(99),
+            const SheetHandle(),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.pillPalette(
+                      AppColors.primaryBlue,
+                      isDark: isDark,
+                    ).bg,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: const Icon(
+                    Icons.dns_rounded,
+                    size: 19,
+                    color: AppColors.primaryBlue,
+                  ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.serverSettings,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        l10n.loginSubtitle,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary(isDark),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            Text(
-              l10n.serverSettings,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 18),
             TextField(
               controller: _lanCtrl,
               keyboardType: TextInputType.url,
@@ -401,7 +548,7 @@ class _ServerSettingsBottomSheetState
                 prefixIcon: const Icon(Icons.public_rounded, size: 19),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
@@ -429,10 +576,21 @@ class _ServerSettingsBottomSheetState
               ],
             ),
             if (_pingReport != null) ...[
-              const SizedBox(height: 12),
-              _PingLine(title: l10n.connLan, result: _pingReport!.lan),
-              const SizedBox(height: 6),
-              _PingLine(title: l10n.connRemote, result: _pingReport!.remote),
+              const SizedBox(height: 14),
+              AppCard(
+                padding: const EdgeInsets.all(14),
+                backgroundColor: AppColors.canvas(isDark),
+                child: Column(
+                  children: [
+                    _PingLine(title: l10n.connLan, result: _pingReport!.lan),
+                    const Divider(height: 18),
+                    _PingLine(
+                      title: l10n.connRemote,
+                      result: _pingReport!.remote,
+                    ),
+                  ],
+                ),
+              ),
             ],
           ],
         ),
@@ -461,9 +619,9 @@ class _PingLine extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
-        StatusPill(label: label, color: color),
+        StatusPill(label: label, color: color, compact: true),
       ],
     );
   }

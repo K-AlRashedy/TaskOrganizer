@@ -123,20 +123,37 @@ class _MainShellScaffold extends ConsumerWidget {
     return Scaffold(
       body: child,
       floatingActionButton: showLogFab
-          ? FloatingActionButton.extended(
-              onPressed: () => context.push('/updates/new'),
-              icon: const Icon(Icons.add_rounded, size: 20),
-              label: Text(
-                l10n.actionLogUpdate,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+          ? Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primaryBlue.withValues(alpha: 0.28),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: FloatingActionButton.extended(
+                elevation: 0,
+                onPressed: () => context.push('/updates/new'),
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: Text(
+                  l10n.actionLogUpdate,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
+                ),
               ),
             )
           : null,
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
+          color: AppColors.surface(isDark),
           border: Border(
             top: BorderSide(
-              color: isDark ? AppColors.darkBorder : AppColors.borderLight,
+              color: AppColors.border(isDark),
               width: 1,
             ),
           ),
@@ -161,8 +178,8 @@ class _MainShellScaffold extends ConsumerWidget {
           },
           destinations: [
             NavigationDestination(
-              icon: const Icon(Icons.grid_view_outlined),
-              selectedIcon: const Icon(Icons.grid_view_rounded),
+              icon: const Icon(Icons.space_dashboard_outlined),
+              selectedIcon: const Icon(Icons.space_dashboard_rounded),
               label: l10n.navDashboard,
             ),
             NavigationDestination(
@@ -176,8 +193,8 @@ class _MainShellScaffold extends ConsumerWidget {
               label: l10n.navAttendance,
             ),
             NavigationDestination(
-              icon: const Icon(Icons.description_outlined),
-              selectedIcon: const Icon(Icons.description_rounded),
+              icon: const Icon(Icons.assessment_outlined),
+              selectedIcon: const Icon(Icons.assessment_rounded),
               label: l10n.navReports,
             ),
           ],

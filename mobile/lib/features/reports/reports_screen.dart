@@ -11,6 +11,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
+import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
 import 'reports_provider.dart';
 
@@ -151,6 +152,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final l10n = AppLocalizations.of(context)!;
     final user = ref.watch(authProvider).user;
     final conn = ref.watch(connectionManagerProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (user != null && !user.canAccessReports) {
       return Scaffold(
@@ -158,23 +160,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           title: Text(l10n.reportsTitle),
           actions: const [ConnectionStatusPill()],
         ),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.lock_outline_rounded,
-                  size: 52,
-                  color: AppColors.primaryBlue,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  l10n.reportsAccessDenied,
-                  textAlign: TextAlign.center,
-                ),
-              ],
+        body: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Center(
+            child: EmptyStateView(
+              icon: Icons.lock_outline_rounded,
+              title: l10n.reportsAccessDenied,
+              accent: AppColors.primaryBlue,
             ),
           ),
         ),
@@ -186,142 +178,297 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         title: Text(l10n.reportsTitle),
         actions: const [ConnectionStatusPill()],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-        children: [
-          // Controls Card (Date + Report Language)
-          Card(
-            child: Padding(
+      body: RefreshIndicator(
+        color: AppColors.primaryBlue,
+        onRefresh: _loadSummary,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
+          children: [
+            // Executive Date + Language Controls Card
+            AppCard(
               padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _pickDate,
-                          icon: const Icon(Icons.calendar_today_rounded,
-                              size: 18),
-                          label: Text(_dateStr),
+                  Expanded(
+                    child: InkWell(
+                      onTap: _pickDate,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: AppColors.subtle(isDark),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border(isDark)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.calendar_today_rounded,
+                              size: 16,
+                              color: AppColors.primaryBlue,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _dateStr,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: AppTheme.tabularNums,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'ar', label: Text('العربية')),
-                          ButtonSegment(value: 'en', label: Text('EN')),
-                        ],
-                        selected: {_reportLang},
-                        onSelectionChanged: (sel) {
-                          setState(() => _reportLang = sel.first);
-                          _loadSummary();
-                        },
-                      ),
-                    ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Custom Segmented Language Switcher
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppColors.subtle(isDark),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border(isDark)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _LangPill(
+                          label: 'العربية',
+                          active: _reportLang == 'ar',
+                          onTap: () {
+                            setState(() => _reportLang = 'ar');
+                            _loadSummary();
+                          },
+                        ),
+                        const SizedBox(width: 4),
+                        _LangPill(
+                          label: 'EN',
+                          active: _reportLang == 'en',
+                          onTap: () {
+                            setState(() => _reportLang = 'en');
+                            _loadSummary();
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 16),
 
-          if (!conn.isOnline)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
+            if (!conn.isOnline)
+              EmptyStateView(
+                icon: Icons.cloud_off_rounded,
+                title: l10n.reportsOfflineNotice,
+                accent: AppColors.warning,
+              )
+            else if (_loading)
+              const ShimmerSkeletonList(itemCount: 3, padding: EdgeInsets.zero)
+            else if (_summary != null) ...[
+              // 2x2 Tactile Action Tiles
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 2.5,
+                children: [
+                  _ReportActionButton(
+                    icon: Icons.copy_rounded,
+                    label: l10n.copyWhatsApp,
+                    accent: AppColors.primaryBlue,
+                    primary: true,
+                    onTap: _copyForWhatsApp,
+                  ),
+                  _ReportActionButton(
+                    icon: Icons.share_rounded,
+                    label: l10n.shareSummary,
+                    accent: AppColors.success,
+                    onTap: _shareText,
+                  ),
+                  _ReportActionButton(
+                    icon: Icons.picture_as_pdf_rounded,
+                    label: l10n.downloadSharePdf,
+                    accent: AppColors.danger,
+                    loading: _exportingPdf,
+                    onTap: _exportingPdf ? null : _downloadAndSharePdf,
+                  ),
+                  _ReportActionButton(
+                    icon: Icons.send_rounded,
+                    label: l10n.sendToTelegram,
+                    accent: AppColors.info,
+                    loading: _sendingTelegram,
+                    onTap: _sendingTelegram ? null : _sendTelegram,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+
+              // Executive Formatted Report Preview Sheet
+              AppCard(
+                padding: const EdgeInsets.all(18),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(
-                      Icons.cloud_off_rounded,
-                      size: 44,
-                      color: AppColors.warning,
+                    Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: AppColors.pillPalette(
+                              AppColors.primaryBlue,
+                              isDark: isDark,
+                            ).bg,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: const Icon(
+                            Icons.article_outlined,
+                            size: 16,
+                            color: AppColors.primaryBlue,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            l10n.actionDailySummary,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        StatusPill(
+                          compact: true,
+                          label: _dateStr,
+                          color: AppColors.primaryBlue,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      l10n.reportsOfflineNotice,
-                      textAlign: TextAlign.center,
+                    const Divider(height: 24),
+                    Directionality(
+                      textDirection: _reportLang == 'ar'
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
+                      child: SelectableText(
+                        _summary!.formattedText,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          height: 1.65,
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-            )
-          else if (_loading)
-            const SkeletonCardList(itemCount: 3)
-          else if (_summary != null) ...[
-            // 1-Tap Action Buttons Grid
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 2.75,
-              children: [
-                FilledButton.icon(
-                  onPressed: _copyForWhatsApp,
-                  icon: const Icon(Icons.copy_rounded, size: 18),
-                  label: Text(
-                    l10n.copyWhatsApp,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                FilledButton.tonalIcon(
-                  onPressed: _shareText,
-                  icon: const Icon(Icons.share_rounded, size: 18),
-                  label: Text(
-                    l10n.shareSummary,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _exportingPdf ? null : _downloadAndSharePdf,
-                  icon: _exportingPdf
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.picture_as_pdf_rounded, size: 18),
-                  label: Text(
-                    l10n.downloadSharePdf,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _sendingTelegram ? null : _sendTelegram,
-                  icon: _sendingTelegram
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send_rounded, size: 18),
-                  label: Text(
-                    l10n.sendToTelegram,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
-            // Formatted Report Preview Card
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Directionality(
-                  textDirection: _reportLang == 'ar'
-                      ? TextDirection.rtl
-                      : TextDirection.ltr,
-                  child: SelectableText(
-                    _summary!.formattedText,
-                    style: const TextStyle(fontSize: 14, height: 1.6),
-                  ),
-                ),
+class _LangPill extends StatelessWidget {
+  const _LangPill({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: active ? AppColors.primaryBlue : Colors.transparent,
+      borderRadius: BorderRadius.circular(9),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: active ? Colors.white : AppColors.textSecondary(isDark),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReportActionButton extends StatelessWidget {
+  const _ReportActionButton({
+    required this.icon,
+    required this.label,
+    required this.accent,
+    required this.onTap,
+    this.primary = false,
+    this.loading = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color accent;
+  final VoidCallback? onTap;
+  final bool primary;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = AppColors.pillPalette(accent, isDark: isDark);
+
+    return AppCard(
+      onTap: onTap,
+      borderRadius: 14,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      backgroundColor: primary ? AppColors.primaryBlue : AppColors.surface(isDark),
+      borderColor: primary ? AppColors.primaryBlue : AppColors.border(isDark),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (loading)
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: primary ? Colors.white : accent,
+              ),
+            )
+          else
+            Icon(
+              icon,
+              size: 18,
+              color: primary ? Colors.white : palette.text,
+            ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: primary ? Colors.white : AppColors.textPrimary(isDark),
               ),
             ),
-          ],
+          ),
         ],
       ),
     );

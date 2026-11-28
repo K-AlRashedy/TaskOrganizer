@@ -11,6 +11,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
+import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
 import 'projects_provider.dart';
 
@@ -86,13 +87,14 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
     final user = ref.watch(authProvider).user;
     final conn = ref.watch(connectionManagerProvider);
     final projectsAsync = ref.watch(projectsListProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final filters = [
-      ('ALL', l10n.filterAll),
-      ('IN_PROGRESS', l10n.filterInProgress),
-      ('BLOCKED', l10n.filterBlocked),
-      ('OVERDUE', l10n.filterOverdue),
-      ('COMPLETED', l10n.filterCompleted),
+      ('ALL', l10n.filterAll, AppColors.deepNavy),
+      ('IN_PROGRESS', l10n.filterInProgress, AppColors.primaryBlue),
+      ('BLOCKED', l10n.filterBlocked, AppColors.warning),
+      ('OVERDUE', l10n.filterOverdue, AppColors.danger),
+      ('COMPLETED', l10n.filterCompleted, AppColors.success),
     ];
 
     return Scaffold(
@@ -100,62 +102,114 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
         title: Text(l10n.projectsTitle),
         actions: [
           if ((user?.canManageProjects ?? false) && conn.isOnline)
-            IconButton(
-              tooltip: l10n.actionNewProject,
-              onPressed: _openCreateProjectSheet,
-              icon: const Icon(Icons.create_new_folder_outlined, size: 21),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: IconButton(
+                tooltip: l10n.actionNewProject,
+                onPressed: _openCreateProjectSheet,
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.pillPalette(
+                    AppColors.primaryBlue,
+                    isDark: isDark,
+                  ).bg,
+                  foregroundColor: AppColors.primaryBlue,
+                ),
+                icon: const Icon(Icons.add_rounded, size: 20),
+              ),
             ),
           const ConnectionStatusPill(),
         ],
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              controller: _searchCtrl,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: l10n.searchProjectsHint,
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                suffixIcon: _searchCtrl.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 18),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() {});
-                        },
-                      )
-                    : null,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              itemCount: filters.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, idx) {
-                final (key, label) = filters[idx];
-                final selected = _selectedFilter == key;
-                return FilterChip(
-                  selected: selected,
-                  label: Text(label),
-                  showCheckmark: false,
-                  selectedColor: AppColors.primaryBlue,
-                  labelStyle: TextStyle(
-                    color: selected ? Colors.white : null,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12.5,
+          // Search Bar & Horizontal Filter Pill Strip
+          Container(
+            color: AppColors.surface(isDark),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _searchCtrl,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: l10n.searchProjectsHint,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _searchCtrl.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() {});
+                            },
+                          )
+                        : null,
                   ),
-                  onSelected: (_) => setState(() => _selectedFilter = key),
-                );
-              },
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: filters.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, idx) {
+                      final (key, label, activeColor) = filters[idx];
+                      final selected = _selectedFilter == key;
+                      final pillBg = selected
+                          ? (key == 'ALL' && isDark
+                              ? Colors.white
+                              : activeColor)
+                          : AppColors.subtle(isDark);
+                      final pillFg = selected
+                          ? (key == 'ALL' && isDark
+                              ? AppColors.deepNavy
+                              : Colors.white)
+                          : AppColors.textSecondary(isDark);
+
+                      return Material(
+                        color: pillBg,
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: selected
+                                ? Colors.transparent
+                                : AppColors.border(isDark),
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => setState(() => _selectedFilter = key),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
+                            ),
+                            child: Center(
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  color: pillFg,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
+          Divider(height: 1, color: AppColors.border(isDark)),
+
+          // Projects Feed
           Expanded(
             child: RefreshIndicator(
               color: AppColors.primaryBlue,
@@ -164,54 +218,48 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
                 await ref.read(projectsListProvider.future);
               },
               child: projectsAsync.when(
-                loading: () => const SkeletonCardList(itemCount: 5),
-                error: (e, _) => Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(l10n.errorGeneric),
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        onPressed: () => ref.invalidate(projectsListProvider),
-                        child: Text(l10n.retry),
-                      ),
-                    ],
-                  ),
+                loading: () => const ShimmerSkeletonList(itemCount: 5),
+                error: (_, __) => ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    EmptyStateView(
+                      icon: Icons.cloud_off_rounded,
+                      title: l10n.errorGeneric,
+                      accent: AppColors.danger,
+                      actionLabel: l10n.retry,
+                      onAction: () => ref.invalidate(projectsListProvider),
+                    ),
+                  ],
                 ),
                 data: (allProjects) {
                   final filtered = _applyFilters(allProjects);
                   if (filtered.isEmpty) {
                     return ListView(
-                      padding: const EdgeInsets.all(32),
+                      padding: const EdgeInsets.all(20),
                       children: [
-                        const SizedBox(height: 48),
-                        const Icon(
-                          Icons.folder_open_outlined,
-                          size: 44,
-                          color: AppColors.muted,
+                        const SizedBox(height: 28),
+                        EmptyStateView(
+                          icon: Icons.folder_off_outlined,
+                          title: l10n.noProjectsFound,
+                          actionLabel:
+                              ((user?.canManageProjects ?? false) &&
+                                      conn.isOnline)
+                                  ? l10n.actionNewProject
+                                  : null,
+                          onAction: ((user?.canManageProjects ?? false) &&
+                                  conn.isOnline)
+                              ? _openCreateProjectSheet
+                              : null,
                         ),
-                        const SizedBox(height: 12),
-                        Center(child: Text(l10n.noProjectsFound)),
-                        if ((user?.canManageProjects ?? false) &&
-                            conn.isOnline) ...[
-                          const SizedBox(height: 16),
-                          Center(
-                            child: FilledButton.icon(
-                              onPressed: _openCreateProjectSheet,
-                              icon: const Icon(Icons.add_rounded, size: 18),
-                              label: Text(l10n.actionNewProject),
-                            ),
-                          ),
-                        ],
                       ],
                     );
                   }
                   return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
                     itemCount: filtered.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                     itemBuilder: (context, index) =>
-                        _ProjectCard(project: filtered[index]),
+                        _ProjectBentoCard(project: filtered[index]),
                   );
                 },
               ),
@@ -223,8 +271,8 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
   }
 }
 
-class _ProjectCard extends StatelessWidget {
-  const _ProjectCard({required this.project});
+class _ProjectBentoCard extends StatelessWidget {
+  const _ProjectBentoCard({required this.project});
 
   final ProjectModel project;
 
@@ -234,137 +282,176 @@ class _ProjectCard extends StatelessWidget {
     final priorityColor = AppColors.forPriority(project.priority);
     final statusColor = AppColors.forProjectStatus(project.status);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted =
-        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final muted = AppColors.textSecondary(isDark);
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => context.push('/projects/${project.id}'),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return AppCard(
+      onTap: () => context.push('/projects/${project.id}'),
+      startAccentColor: priorityColor,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top Code + Status & Priority Pills
+          Row(
             children: [
-              Row(
-                children: [
-                  Text(
-                    project.code,
-                    style: TextStyle(
-                      color: muted,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                      fontFeatures: AppTheme.tabularNums,
-                    ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.subtle(isDark),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Text(
+                  project.code,
+                  style: TextStyle(
+                    color: AppColors.textSecondary(isDark),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11.5,
+                    fontFeatures: AppTheme.tabularNums,
                   ),
-                  const Spacer(),
-                  StatusPill(
-                    label: L10nLabels.priority(l10n, project.priority),
-                    color: priorityColor,
-                  ),
-                  const SizedBox(width: 6),
-                  StatusPill(
-                    label: L10nLabels.projectStatus(l10n, project.status),
-                    color: statusColor,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                project.title,
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.2,
                 ),
               ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      project.location,
-                      style: TextStyle(fontSize: 12.5, color: muted),
+              const Spacer(),
+              StatusPill(
+                compact: true,
+                label: L10nLabels.priority(l10n, project.priority),
+                color: priorityColor,
+              ),
+              const SizedBox(width: 6),
+              StatusPill(
+                compact: true,
+                label: L10nLabels.projectStatus(l10n, project.status),
+                color: statusColor,
+              ),
+            ],
+          ),
+          const SizedBox(height: 11),
+
+          // Project Title
+          Text(
+            project.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              height: 1.3,
+              letterSpacing: -0.2,
+              color: AppColors.textPrimary(isDark),
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          // Location Chip + Target Date
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.place_outlined, size: 14, color: muted),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        project.location,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: muted,
+                        ),
+                      ),
                     ),
-                  ),
-                  if (project.targetDate != null)
+                  ],
+                ),
+              ),
+              if (project.targetDate != null) ...[
+                const SizedBox(width: 8),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.event_outlined,
+                      size: 13.5,
+                      color: project.isOverdue ? AppColors.danger : muted,
+                    ),
+                    const SizedBox(width: 4),
                     Text(
                       project.targetDate!,
                       style: TextStyle(
                         fontSize: 12,
-                        color: project.isOverdue ? AppColors.dangerText : muted,
+                        color: project.isOverdue
+                            ? (isDark
+                                ? const Color(0xFFFB7185)
+                                : AppColors.dangerText)
+                            : muted,
                         fontWeight: project.isOverdue
                             ? FontWeight.w700
-                            : FontWeight.w500,
+                            : FontWeight.w600,
                         fontFeatures: AppTheme.tabularNums,
                       ),
                     ),
-                ],
-              ),
-              if (project.isBlocked && project.blockerReason.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? AppColors.warning.withValues(alpha: 0.12)
-                        : AppColors.warningBg,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Text(
-                    project.blockerReason,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: isDark
-                          ? const Color(0xFFFBBF24)
-                          : AppColors.warningText,
-                    ),
-                  ),
+                  ],
                 ),
               ],
-              const SizedBox(height: 12),
-              Row(
+            ],
+          ),
+
+          // Blocker Banner (if Waiting Parts / Decision)
+          if (project.isBlocked && project.blockerReason.isNotEmpty) ...[
+            const SizedBox(height: 11),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.warning.withValues(alpha: 0.13)
+                    : AppColors.warningBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: AppColors.warning.withValues(alpha: 0.32),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 15,
+                    color: AppColors.warning,
+                  ),
+                  const SizedBox(width: 7),
                   Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
-                        value: project.progressPercent / 100.0,
-                        minHeight: 6,
-                        backgroundColor:
-                            isDark ? AppColors.darkBorder : AppColors.lightSubtle,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          project.status == 'COMPLETED'
-                              ? AppColors.success
-                              : AppColors.primaryBlue,
-                        ),
+                    child: Text(
+                      project.blockerReason,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                        color: isDark
+                            ? const Color(0xFFFBBF24)
+                            : AppColors.warningText,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    '${project.progressPercent}%',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12.5,
-                      fontFeatures: AppTheme.tabularNums,
-                    ),
-                  ),
                 ],
               ),
-            ],
+            ),
+          ],
+
+          // Custom Slim Progress Bar
+          const SizedBox(height: 14),
+          SlimProgressBar(
+            percent: project.progressPercent,
+            color: project.status == 'COMPLETED'
+                ? AppColors.success
+                : (project.isBlocked
+                    ? AppColors.warning
+                    : AppColors.primaryBlue),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -453,7 +540,7 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
-        16,
+        14,
         20,
         MediaQuery.of(context).viewInsets.bottom + 24,
       ),
@@ -464,36 +551,32 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.muted.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
+              const SheetHandle(),
               const SizedBox(height: 16),
               Text(
                 l10n.createProjectTitle,
                 style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _titleCtrl,
-                decoration: InputDecoration(labelText: l10n.projectTitleLabel),
+                decoration: InputDecoration(
+                  labelText: l10n.projectTitleLabel,
+                  prefixIcon: const Icon(Icons.title_rounded, size: 19),
+                ),
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? l10n.fieldRequired : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _locationCtrl,
-                decoration:
-                    InputDecoration(labelText: l10n.projectLocationLabel),
+                decoration: InputDecoration(
+                  labelText: l10n.projectLocationLabel,
+                  prefixIcon: const Icon(Icons.place_outlined, size: 19),
+                ),
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? l10n.fieldRequired : null,
               ),
@@ -572,18 +655,21 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
                     InputDecoration(labelText: l10n.projectDescriptionLabel),
               ),
               const SizedBox(height: 18),
-              FilledButton(
-                onPressed: _saving ? null : _submit,
-                child: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(l10n.save),
+              SizedBox(
+                height: 52,
+                child: FilledButton(
+                  onPressed: _saving ? null : _submit,
+                  child: _saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(l10n.save),
+                ),
               ),
             ],
           ),

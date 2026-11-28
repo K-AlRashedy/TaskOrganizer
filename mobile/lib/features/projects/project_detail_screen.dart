@@ -15,6 +15,7 @@ import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
+import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
 import 'photo_gallery_viewer.dart';
 import 'projects_provider.dart';
@@ -29,23 +30,43 @@ class ProjectDetailScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final user = ref.watch(authProvider).user;
     final detailAsync = ref.watch(projectDetailProvider(projectId));
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: detailAsync.maybeWhen(
-            data: (bundle) => Text(
-              bundle.project.code,
-              style: const TextStyle(fontFeatures: AppTheme.tabularNums),
+            data: (bundle) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.subtle(isDark),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.border(isDark)),
+              ),
+              child: Text(
+                bundle.project.code,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary(isDark),
+                  fontFeatures: AppTheme.tabularNums,
+                ),
+              ),
             ),
             orElse: () => Text(l10n.projectsTitle),
           ),
           actions: const [ConnectionStatusPill(showAvatar: false)],
           bottom: TabBar(
             labelColor: AppColors.primaryBlue,
+            unselectedLabelColor: AppColors.textSecondary(isDark),
             indicatorColor: AppColors.primaryBlue,
+            indicatorWeight: 2.5,
             dividerColor: Colors.transparent,
+            labelStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
             tabs: [
               Tab(text: l10n.tabOverview),
               Tab(text: l10n.tabTasks),
@@ -54,30 +75,45 @@ class ProjectDetailScreen extends ConsumerWidget {
           ),
         ),
         floatingActionButton: (user?.canLogUpdates ?? false)
-            ? FloatingActionButton.extended(
-                onPressed: () async {
-                  await context.push('/updates/new?projectId=$projectId');
-                  ref.invalidate(projectDetailProvider(projectId));
-                  ref.invalidate(dashboardSummaryProvider);
-                },
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: Text(l10n.actionLogUpdate),
+            ? Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primaryBlue.withValues(alpha: 0.28),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: FloatingActionButton.extended(
+                  elevation: 0,
+                  onPressed: () async {
+                    await context.push('/updates/new?projectId=$projectId');
+                    ref.invalidate(projectDetailProvider(projectId));
+                    ref.invalidate(dashboardSummaryProvider);
+                  },
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: Text(
+                    l10n.actionLogUpdate,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
               )
             : null,
         body: detailAsync.when(
-          loading: () => const SkeletonCardList(itemCount: 4),
-          error: (err, _) => Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(l10n.errorGeneric),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: () =>
-                      ref.invalidate(projectDetailProvider(projectId)),
-                  child: Text(l10n.retry),
-                ),
-              ],
+          loading: () => const ShimmerSkeletonList(itemCount: 4),
+          error: (_, __) => Padding(
+            padding: const EdgeInsets.all(20),
+            child: EmptyStateView(
+              icon: Icons.cloud_off_rounded,
+              title: l10n.errorGeneric,
+              accent: AppColors.danger,
+              actionLabel: l10n.retry,
+              onAction: () => ref.invalidate(projectDetailProvider(projectId)),
             ),
           ),
           data: (bundle) => TabBarView(
@@ -113,12 +149,13 @@ class _OverviewTab extends ConsumerWidget {
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
           final isBlockedStatus = selectedStatus == 'WAITING_PARTS' ||
               selectedStatus == 'WAITING_DECISION';
           return Padding(
             padding: EdgeInsets.fromLTRB(
               20,
-              16,
+              14,
               20,
               MediaQuery.of(ctx).viewInsets.bottom + 24,
             ),
@@ -127,22 +164,13 @@ class _OverviewTab extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.muted.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ),
+                  const SheetHandle(),
                   const SizedBox(height: 16),
                   Text(
                     l10n.statusSwitcher,
                     style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -151,19 +179,51 @@ class _OverviewTab extends ConsumerWidget {
                     runSpacing: 8,
                     children: AppConstants.projectStatuses.map((s) {
                       final active = selectedStatus == s;
-                      return ChoiceChip(
-                        selected: active,
-                        showCheckmark: false,
-                        selectedColor: AppColors.primaryBlue,
-                        label: Text(
-                          L10nLabels.projectStatus(l10n, s),
-                          style: TextStyle(
-                            color: active ? Colors.white : null,
-                            fontWeight: FontWeight.w600,
+                      final col = AppColors.forProjectStatus(s);
+                      return Material(
+                        color: active ? col : AppColors.subtle(isDark),
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: active
+                                ? Colors.transparent
+                                : AppColors.border(isDark),
                           ),
                         ),
-                        onSelected: (_) =>
-                            setModalState(() => selectedStatus = s),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () =>
+                              setModalState(() => selectedStatus = s),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 9,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: active ? Colors.white : col,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                Text(
+                                  L10nLabels.projectStatus(l10n, s),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: active
+                                        ? Colors.white
+                                        : AppColors.textPrimary(isDark),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       );
                     }).toList(),
                   ),
@@ -178,10 +238,13 @@ class _OverviewTab extends ConsumerWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 18),
-                  FilledButton(
-                    onPressed: () => Navigator.of(ctx).pop(true),
-                    child: Text(l10n.save),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    height: 52,
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      child: Text(l10n.save),
+                    ),
                   ),
                 ],
               ),
@@ -224,205 +287,242 @@ class _OverviewTab extends ConsumerWidget {
     final conn = ref.watch(connectionManagerProvider);
     final p = bundle.project;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted =
-        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final muted = AppColors.textSecondary(isDark);
 
     return RefreshIndicator(
+      color: AppColors.primaryBlue,
       onRefresh: () async {
         ref.invalidate(projectDetailProvider(p.id));
         await ref.read(projectDetailProvider(p.id).future);
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      StatusPill(
-                        label: L10nLabels.projectStatus(l10n, p.status),
-                        color: AppColors.forProjectStatus(p.status),
-                      ),
-                      StatusPill(
-                        label: L10nLabels.priority(l10n, p.priority),
-                        color: AppColors.forPriority(p.priority),
-                      ),
-                      StatusPill(
-                        label: L10nLabels.category(l10n, p.category),
-                        color: AppColors.muted,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    p.title,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
+          // Executive Hero Project Card
+          AppCard(
+            startAccentColor: AppColors.forPriority(p.priority),
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    StatusPill(
+                      label: L10nLabels.projectStatus(l10n, p.status),
+                      color: AppColors.forProjectStatus(p.status),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    p.location,
-                    style: TextStyle(fontSize: 13, color: muted),
-                  ),
-                  if (p.description.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      p.description,
-                      style: const TextStyle(fontSize: 14, height: 1.5),
+                    StatusPill(
+                      label: L10nLabels.priority(l10n, p.priority),
+                      color: AppColors.forPriority(p.priority),
+                    ),
+                    StatusPill(
+                      label: L10nLabels.category(l10n, p.category),
+                      color: AppColors.muted,
                     ),
                   ],
-                  const SizedBox(height: 18),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        l10n.progressLabel,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  p.title,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
+                    letterSpacing: -0.35,
+                    color: AppColors.textPrimary(isDark),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(Icons.place_outlined, size: 15, color: muted),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        p.location,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: muted,
                         ),
                       ),
-                      Text(
-                        '${p.progressPercent}%',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                          fontFeatures: AppTheme.tabularNums,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: p.progressPercent / 100.0,
-                      minHeight: 7,
-                      backgroundColor:
-                          isDark ? AppColors.darkBorder : AppColors.lightSubtle,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        p.status == 'COMPLETED'
-                            ? AppColors.success
-                            : AppColors.primaryBlue,
-                      ),
-                    ),
-                  ),
-                  if ((user?.canManageProjects ?? false) && conn.isOnline) ...[
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () => _showStatusBottomSheet(context, ref, p),
-                        icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                        label: Text(l10n.statusSwitcher),
-                      ),
                     ),
                   ],
+                ),
+                if (p.description.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    p.description,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.55,
+                      color: AppColors.textPrimary(isDark),
+                    ),
+                  ),
                 ],
-              ),
+                const SizedBox(height: 18),
+                Text(
+                  l10n.progressLabel,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SlimProgressBar(
+                  percent: p.progressPercent,
+                  height: 8,
+                  color: p.status == 'COMPLETED'
+                      ? AppColors.success
+                      : (p.isBlocked
+                          ? AppColors.warning
+                          : AppColors.primaryBlue),
+                ),
+                if ((user?.canManageProjects ?? false) && conn.isOnline) ...[
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _showStatusBottomSheet(context, ref, p),
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                      label: Text(l10n.statusSwitcher),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
 
+          // Blocker Banner (if Waiting Parts / Waiting Decision)
           if (p.isBlocked) ...[
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.warning.withValues(alpha: 0.12)
-                    : AppColors.warningBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppColors.warning.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Column(
+            AppCard(
+              backgroundColor: isDark
+                  ? AppColors.warning.withValues(alpha: 0.12)
+                  : AppColors.warningBg,
+              borderColor: AppColors.warning.withValues(alpha: 0.4),
+              padding: const EdgeInsets.all(15),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    l10n.blockerBannerTitle,
-                    style: TextStyle(
-                      color: isDark
-                          ? const Color(0xFFFBBF24)
-                          : AppColors.warningText,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 20,
+                    color: AppColors.warning,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    p.blockerReason.isNotEmpty
-                        ? p.blockerReason
-                        : l10n.projectBlockerHint,
-                    style: const TextStyle(fontSize: 13.5, height: 1.4),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.blockerBannerTitle,
+                          style: TextStyle(
+                            color: isDark
+                                ? const Color(0xFFFBBF24)
+                                : AppColors.warningText,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          p.blockerReason.isNotEmpty
+                              ? p.blockerReason
+                              : l10n.projectBlockerHint,
+                          style: const TextStyle(fontSize: 13, height: 1.45),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
           ],
 
+          // Metadata & Assigned Team Bento Card
           const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MetaItem(
-                          label: l10n.startDateLabel,
-                          value: p.startDate ?? '—',
-                        ),
+          AppCard(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MetaTile(
+                        icon: Icons.play_circle_outline_rounded,
+                        label: l10n.startDateLabel,
+                        value: p.startDate ?? '—',
                       ),
-                      Expanded(
-                        child: _MetaItem(
-                          label: l10n.targetDateLabel,
-                          value: p.targetDate ?? '—',
-                          danger: p.isOverdue,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 24),
-                  _MetaItem(
-                    label: l10n.leadEngineerLabel,
-                    value: p.leadEngineer?.displayName ?? '—',
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    l10n.assignedTeamLabel,
-                    style: TextStyle(fontSize: 12, color: muted),
-                  ),
-                  const SizedBox(height: 8),
-                  if (p.assignedMembers.isEmpty)
-                    const Text('—')
-                  else
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: p.assignedMembers
-                          .map(
-                            (m) => StatusPill(
-                              label: m.displayName,
-                              color: AppColors.muted,
-                            ),
-                          )
-                          .toList(),
                     ),
-                ],
-              ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _MetaTile(
+                        icon: Icons.event_outlined,
+                        label: l10n.targetDateLabel,
+                        value: p.targetDate ?? '—',
+                        danger: p.isOverdue,
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 26),
+                _MetaTile(
+                  icon: Icons.engineering_outlined,
+                  label: l10n.leadEngineerLabel,
+                  value: p.leadEngineer?.displayName ?? '—',
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  l10n.assignedTeamLabel,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (p.assignedMembers.isEmpty)
+                  Text('—', style: TextStyle(color: muted))
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: p.assignedMembers.map((m) {
+                      return Container(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          5,
+                          4,
+                          11,
+                          4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.subtle(isDark),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: AppColors.border(isDark)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AvatarCircle(name: m.displayName, size: 22),
+                            const SizedBox(width: 7),
+                            Text(
+                              m.displayName,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+              ],
             ),
           ),
         ],
@@ -431,13 +531,15 @@ class _OverviewTab extends ConsumerWidget {
   }
 }
 
-class _MetaItem extends StatelessWidget {
-  const _MetaItem({
+class _MetaTile extends StatelessWidget {
+  const _MetaTile({
+    required this.icon,
     required this.label,
     required this.value,
     this.danger = false,
   });
 
+  final IconData icon;
   final String label;
   final String value;
   final bool danger;
@@ -445,26 +547,43 @@ class _MetaItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
+    final muted = AppColors.textSecondary(isDark);
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: isDark
-                ? AppColors.darkTextSecondary
-                : AppColors.lightTextSecondary,
-          ),
+        Icon(
+          icon,
+          size: 16,
+          color: danger ? AppColors.danger : muted,
         ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w600,
-            color: danger ? AppColors.dangerText : null,
-            fontFeatures: AppTheme.tabularNums,
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: muted,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: danger
+                      ? (isDark
+                          ? const Color(0xFFFB7185)
+                          : AppColors.dangerText)
+                      : AppColors.textPrimary(isDark),
+                  fontFeatures: AppTheme.tabularNums,
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -494,7 +613,7 @@ class _TasksTab extends ConsumerWidget {
         builder: (ctx, setModalState) => Padding(
           padding: EdgeInsets.fromLTRB(
             20,
-            16,
+            14,
             20,
             MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
@@ -503,29 +622,23 @@ class _TasksTab extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.muted.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                ),
+                const SheetHandle(),
                 const SizedBox(height: 16),
                 Text(
                   l10n.addTaskButton,
                   style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: titleCtrl,
                   autofocus: true,
-                  decoration: InputDecoration(labelText: l10n.taskTitleLabel),
+                  decoration: InputDecoration(
+                    labelText: l10n.taskTitleLabel,
+                    prefixIcon: const Icon(Icons.task_alt_rounded, size: 19),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -542,7 +655,13 @@ class _TasksTab extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Text('${l10n.taskWeightLabel}: '),
+                    Text(
+                      '${l10n.taskWeightLabel}: ',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     Expanded(
                       child: Slider(
                         value: weight.toDouble(),
@@ -557,20 +676,23 @@ class _TasksTab extends ConsumerWidget {
                     Text(
                       '$weight',
                       style: const TextStyle(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         fontFeatures: AppTheme.tabularNums,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                FilledButton(
-                  onPressed: () {
-                    if (titleCtrl.text.trim().isNotEmpty) {
-                      Navigator.of(ctx).pop(true);
-                    }
-                  },
-                  child: Text(l10n.save),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton(
+                    onPressed: () {
+                      if (titleCtrl.text.trim().isNotEmpty) {
+                        Navigator.of(ctx).pop(true);
+                      }
+                    },
+                    child: Text(l10n.save),
+                  ),
                 ),
               ],
             ),
@@ -602,6 +724,8 @@ class _TasksTab extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final user = ref.watch(authProvider).user;
     final tasks = bundle.tasks;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
 
     final grouped = <String, List<TaskModel>>{};
     for (final stage in AppConstants.taskStages) {
@@ -612,114 +736,236 @@ class _TasksTab extends ConsumerWidget {
     }
 
     return RefreshIndicator(
+      color: AppColors.primaryBlue,
       onRefresh: () async {
         ref.invalidate(projectDetailProvider(bundle.project.id));
         await ref.read(projectDetailProvider(bundle.project.id).future);
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 92),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         children: [
           if (user?.canManageProjects ?? false)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 14),
               child: OutlinedButton.icon(
                 onPressed: () => _showAddTaskBottomSheet(context, ref),
-                icon: const Icon(Icons.add_rounded, size: 18),
+                icon: const Icon(
+                  Icons.add_rounded,
+                  size: 18,
+                  color: AppColors.primaryBlue,
+                ),
                 label: Text(l10n.addTaskButton),
               ),
             ),
           if (grouped.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Center(child: Text(l10n.noTasksYet)),
-              ),
+            EmptyStateView(
+              icon: Icons.checklist_rounded,
+              title: l10n.noTasksYet,
+              actionLabel: (user?.canManageProjects ?? false)
+                  ? l10n.addTaskButton
+                  : null,
+              onAction: (user?.canManageProjects ?? false)
+                  ? () => _showAddTaskBottomSheet(context, ref)
+                  : null,
             )
           else
-            ...grouped.entries.map(
-              (entry) => Padding(
+            ...grouped.entries.map((entry) {
+              final doneCount = entry.value.where((t) => t.isDone).length;
+              return Padding(
                 padding: const EdgeInsets.only(bottom: 14),
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
+                child: AppCard(
+                  padding: EdgeInsets.zero,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // Stage Header Strip
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
+                          horizontal: 16,
+                          vertical: 11,
                         ),
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? AppColors.darkCanvas
-                            : AppColors.lightCanvas,
-                        child: Text(
-                          L10nLabels.taskStage(l10n, entry.key),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                        decoration: BoxDecoration(
+                          color: AppColors.canvas(isDark),
+                          border: Border(
+                            bottom: BorderSide(color: AppColors.border(isDark)),
                           ),
                         ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: const BoxDecoration(
+                                color: AppColors.primaryBlue,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              L10nLabels.taskStage(l10n, entry.key),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface(isDark),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: AppColors.border(isDark),
+                                ),
+                              ),
+                              child: Text(
+                                '$doneCount / ${entry.value.length}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: muted,
+                                  fontFeatures: AppTheme.tabularNums,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      ...entry.value.map((task) {
+
+                      // Custom Interactive Task Rows (Zero raw CheckboxListTile)
+                      ...entry.value.asMap().entries.map((taskEntry) {
+                        final idx = taskEntry.key;
+                        final task = taskEntry.value;
                         final canToggle = (user?.canManageProjects ?? false) ||
                             ((user?.isTechnician ?? false) &&
                                 task.assignedTo.any((u) => u.id == user!.id));
-                        return CheckboxListTile(
-                          value: task.isDone,
-                          activeColor: AppColors.success,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          onChanged: canToggle
-                              ? (_) async {
-                                  final synced = await ref
-                                      .read(projectsRepositoryProvider)
-                                      .toggleTaskStatus(task);
-                                  ref.invalidate(
-                                      projectDetailProvider(bundle.project.id));
-                                  ref.invalidate(projectsListProvider);
-                                  if (context.mounted && !synced) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                          content: Text(l10n.taskQueuedOffline)),
-                                    );
-                                  }
-                                }
-                              : null,
-                          title: Text(
-                            task.title,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              decoration: task.isDone
-                                  ? TextDecoration.lineThrough
+
+                        return Column(
+                          children: [
+                            if (idx > 0)
+                              Divider(
+                                height: 1,
+                                color: AppColors.border(isDark),
+                              ),
+                            InkWell(
+                              onTap: canToggle
+                                  ? () async {
+                                      final synced = await ref
+                                          .read(projectsRepositoryProvider)
+                                          .toggleTaskStatus(task);
+                                      ref.invalidate(projectDetailProvider(
+                                          bundle.project.id));
+                                      ref.invalidate(projectsListProvider);
+                                      if (context.mounted && !synced) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content:
+                                                Text(l10n.taskQueuedOffline),
+                                          ),
+                                        );
+                                      }
+                                    }
                                   : null,
-                            ),
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                StatusPill(
-                                  label:
-                                      L10nLabels.taskStatus(l10n, task.status),
-                                  color: task.isDone
-                                      ? AppColors.success
-                                      : (task.status == 'BLOCKED'
-                                          ? AppColors.danger
-                                          : AppColors.muted),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 13,
                                 ),
-                                SyncStatusBadge(syncStatus: task.syncStatus),
-                              ],
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Custom Animated Check Box
+                                    AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 180),
+                                      width: 22,
+                                      height: 22,
+                                      margin: const EdgeInsets.only(top: 1),
+                                      decoration: BoxDecoration(
+                                        color: task.isDone
+                                            ? AppColors.success
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(7),
+                                        border: Border.all(
+                                          color: task.isDone
+                                              ? AppColors.success
+                                              : (canToggle
+                                                  ? AppColors.muted
+                                                      .withValues(alpha: 0.55)
+                                                  : AppColors.border(isDark)),
+                                          width: 1.8,
+                                        ),
+                                      ),
+                                      child: task.isDone
+                                          ? const Icon(
+                                              Icons.check_rounded,
+                                              size: 15,
+                                              color: Colors.white,
+                                            )
+                                          : null,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            task.title,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              decoration: task.isDone
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                              color: task.isDone
+                                                  ? muted
+                                                  : AppColors.textPrimary(
+                                                      isDark,
+                                                    ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 5,
+                                            children: [
+                                              StatusPill(
+                                                compact: true,
+                                                label: L10nLabels.taskStatus(
+                                                  l10n,
+                                                  task.status,
+                                                ),
+                                                color: task.isDone
+                                                    ? AppColors.success
+                                                    : (task.status == 'BLOCKED'
+                                                        ? AppColors.danger
+                                                        : AppColors.muted),
+                                              ),
+                                              SyncStatusBadge(
+                                                syncStatus: task.syncStatus,
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         );
                       }),
                     ],
                   ),
                 ),
-              ),
-            ),
+              );
+            }),
         ],
       ),
     );
@@ -734,21 +980,34 @@ class _TimelineTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final user = ref.watch(authProvider).user;
 
     return RefreshIndicator(
+      color: AppColors.primaryBlue,
       onRefresh: () async {
         ref.invalidate(projectDetailProvider(bundle.project.id));
         await ref.read(projectDetailProvider(bundle.project.id).future);
       },
       child: bundle.updates.isEmpty
           ? ListView(
+              padding: const EdgeInsets.all(20),
               children: [
-                const SizedBox(height: 80),
-                Center(child: Text(l10n.noUpdatesYet)),
+                const SizedBox(height: 24),
+                EmptyStateView(
+                  icon: Icons.camera_alt_outlined,
+                  title: l10n.noUpdatesYet,
+                  actionLabel: (user?.canLogUpdates ?? false)
+                      ? l10n.actionLogUpdate
+                      : null,
+                  onAction: (user?.canLogUpdates ?? false)
+                      ? () => context
+                          .push('/updates/new?projectId=${bundle.project.id}')
+                      : null,
+                ),
               ],
             )
           : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 92),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
               itemCount: bundle.updates.length,
               separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (context, idx) => _TimelineUpdateCard(
@@ -814,158 +1073,157 @@ class _TimelineUpdateCardState extends ConsumerState<_TimelineUpdateCard> {
     final u = widget.update;
     final dt = DateTime.tryParse(u.happenedAt)?.toLocal();
     final timeLabel =
-        dt != null ? DateFormat('yyyy-MM-dd HH:mm').format(dt) : u.happenedAt;
+        dt != null ? DateFormat('yyyy-MM-dd · HH:mm').format(dt) : u.happenedAt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted =
-        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final muted = AppColors.textSecondary(isDark);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AvatarCircle(name: u.authorName, size: 36),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      u.authorName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    Text(
+                      timeLabel,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: muted,
+                        fontFeatures: AppTheme.tabularNums,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              StatusPill(
+                compact: true,
+                label: L10nLabels.updateType(l10n, u.updateType),
+                color: AppColors.forUpdateType(u.updateType),
+              ),
+            ],
+          ),
+          if (u.syncStatus != 'SYNCED') ...[
+            const SizedBox(height: 8),
+            SyncStatusBadge(syncStatus: u.syncStatus),
+          ],
+          if (u.locationNote.isNotEmpty) ...[
+            const SizedBox(height: 8),
             Row(
               children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: const BoxDecoration(
-                    color: AppColors.softBlueTint,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
+                Icon(Icons.place_outlined, size: 14, color: muted),
+                const SizedBox(width: 4),
+                Expanded(
                   child: Text(
-                    userInitials(u.authorName),
-                    style: const TextStyle(
-                      color: AppColors.primaryBlue,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 11,
+                    u.locationNote,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: muted,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        u.authorName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13.5,
-                        ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 11),
+          Text(
+            u.description,
+            style: const TextStyle(fontSize: 14, height: 1.5),
+          ),
+
+          if (u.photos.isNotEmpty) ...[
+            const SizedBox(height: 13),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: u.photos.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemBuilder: (context, idx) {
+                final ph = u.photos[idx];
+                return GestureDetector(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => PhotoGalleryViewer(
+                        photos: u.photos,
+                        initialIndex: idx,
                       ),
-                      Text(
-                        timeLabel,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: muted,
-                          fontFeatures: AppTheme.tabularNums,
+                    ),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: ph.isLocalOnly && ph.localPath != null
+                            ? Image.file(
+                                File(ph.localPath!),
+                                fit: BoxFit.cover,
+                              )
+                            : CachedNetworkImage(
+                                imageUrl: api.resolveMediaUrl(ph.thumbnailUrl),
+                                fit: BoxFit.cover,
+                                placeholder: (_, __) => const ShimmerBox(
+                                  height: 90,
+                                  borderRadius: 12,
+                                ),
+                                errorWidget: (_, __, ___) => const Icon(
+                                  Icons.broken_image_outlined,
+                                ),
+                              ),
+                      ),
+                      PositionedDirectional(
+                        start: 5,
+                        bottom: 5,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            L10nLabels.photoTag(l10n, ph.photoTag),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                ),
-                StatusPill(
-                  label: L10nLabels.updateType(l10n, u.updateType),
-                  color: AppColors.forUpdateType(u.updateType),
-                ),
-              ],
+                );
+              },
             ),
-            if (u.syncStatus != 'SYNCED') ...[
-              const SizedBox(height: 6),
-              SyncStatusBadge(syncStatus: u.syncStatus),
-            ],
-            if (u.locationNote.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                u.locationNote,
-                style: TextStyle(fontSize: 12, color: muted),
-              ),
-            ],
-            const SizedBox(height: 10),
-            Text(
-              u.description,
-              style: const TextStyle(fontSize: 14, height: 1.48),
-            ),
+          ],
 
-            if (u.photos.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: u.photos.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemBuilder: (context, idx) {
-                  final ph = u.photos[idx];
-                  return GestureDetector(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => PhotoGalleryViewer(
-                          photos: u.photos,
-                          initialIndex: idx,
-                        ),
-                      ),
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: ph.isLocalOnly && ph.localPath != null
-                              ? Image.file(
-                                  File(ph.localPath!),
-                                  fit: BoxFit.cover,
-                                )
-                              : CachedNetworkImage(
-                                  imageUrl:
-                                      api.resolveMediaUrl(ph.thumbnailUrl),
-                                  fit: BoxFit.cover,
-                                  placeholder: (_, __) => const ShimmerBox(
-                                    height: 80,
-                                    borderRadius: 10,
-                                  ),
-                                  errorWidget: (_, __, ___) => const Icon(
-                                    Icons.broken_image_outlined,
-                                  ),
-                                ),
-                        ),
-                        PositionedDirectional(
-                          start: 4,
-                          bottom: 4,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.72),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              L10nLabels.photoTag(l10n, ph.photoTag),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ],
+          const Divider(height: 24),
 
-            const Divider(height: 22),
-
-            InkWell(
-              onTap: () => setState(() => _showComments = !_showComments),
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _showComments = !_showComments),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
                   const Icon(
@@ -973,12 +1231,12 @@ class _TimelineUpdateCardState extends ConsumerState<_TimelineUpdateCard> {
                     size: 16,
                     color: AppColors.primaryBlue,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 7),
                   Text(
                     l10n.commentsCount(u.comments.length),
                     style: const TextStyle(
                       fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: AppColors.primaryBlue,
                     ),
                   ),
@@ -987,84 +1245,94 @@ class _TimelineUpdateCardState extends ConsumerState<_TimelineUpdateCard> {
                     _showComments
                         ? Icons.expand_less_rounded
                         : Icons.expand_more_rounded,
-                    size: 18,
+                    size: 19,
                     color: muted,
                   ),
                 ],
               ),
             ),
+          ),
 
-            if (_showComments) ...[
-              const SizedBox(height: 10),
-              ...u.comments.map(
-                (c) => Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkCanvas : AppColors.lightCanvas,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            c.authorName,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 12,
-                            ),
+          if (_showComments) ...[
+            const SizedBox(height: 10),
+            ...u.comments.map(
+              (c) => Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: AppColors.canvas(isDark),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border(isDark)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        AvatarCircle(name: c.authorName, size: 22),
+                        const SizedBox(width: 7),
+                        Text(
+                          c.authorName,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
                           ),
-                          const Spacer(),
-                          SyncStatusBadge(syncStatus: c.syncStatus),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Text(c.body, style: const TextStyle(fontSize: 13)),
-                    ],
-                  ),
+                        ),
+                        const Spacer(),
+                        SyncStatusBadge(syncStatus: c.syncStatus),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      c.body,
+                      style: const TextStyle(fontSize: 13, height: 1.4),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _commentCtrl,
-                      decoration: InputDecoration(
-                        hintText: l10n.writeCommentHint,
-                        isDense: true,
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _commentCtrl,
+                    decoration: InputDecoration(
+                      hintText: l10n.writeCommentHint,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: FilledButton(
                     onPressed: _sendingComment ? null : _sendComment,
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColors.primaryBlue,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(44, 44),
+                    style: FilledButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(46, 46),
                     ),
-                    icon: _sendingComment
+                    child: _sendingComment
                         ? const SizedBox(
-                            width: 16,
-                            height: 16,
+                            width: 17,
+                            height: 17,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.send_rounded, size: 17),
+                        : const Icon(Icons.send_rounded, size: 18),
                   ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

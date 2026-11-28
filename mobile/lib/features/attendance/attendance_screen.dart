@@ -10,6 +10,7 @@ import '../../core/models/domain_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
+import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
 import '../projects/projects_provider.dart';
 import 'attendance_provider.dart';
@@ -76,7 +77,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
   void _shiftMonth(int delta) {
     setState(() {
-      _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + delta);
+      _selectedMonth =
+          DateTime(_selectedMonth.year, _selectedMonth.month + delta);
     });
   }
 
@@ -84,10 +86,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final l10n = AppLocalizations.of(context)!;
     setState(() => _savingRoster = true);
     try {
-      final online = await ref.read(attendanceRepositoryProvider).saveBulkRoster(
-            dateStr: _dateStr,
-            records: _records,
-          );
+      final online =
+          await ref.read(attendanceRepositoryProvider).saveBulkRoster(
+                dateStr: _dateStr,
+                records: _records,
+              );
       ref.invalidate(dashboardSummaryProvider);
       ref.invalidate(
         monthlyReportProvider(
@@ -115,6 +118,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final user = ref.watch(authProvider).user;
     final canEditRoster = user?.canManageAttendance ?? false;
     final projects = ref.watch(projectsListProvider).valueOrNull ?? const [];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final onDutyCount = _records
         .where((r) =>
@@ -129,7 +133,14 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
           actions: const [ConnectionStatusPill()],
           bottom: TabBar(
             labelColor: AppColors.primaryBlue,
+            unselectedLabelColor: AppColors.textSecondary(isDark),
             indicatorColor: AppColors.primaryBlue,
+            indicatorWeight: 2.5,
+            dividerColor: Colors.transparent,
+            labelStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
             tabs: [
               Tab(text: l10n.tabDailyRoster),
               Tab(text: l10n.tabMonthlyReport),
@@ -141,80 +152,91 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
             // TAB 1: 30-Second Daily Roster
             Column(
               children: [
-                // Date Picker Header Bar
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? AppColors.darkSurface
-                      : AppColors.softBlueTint,
-                  child: Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => _shiftDay(-1),
-                        icon: const Icon(Icons.chevron_left_rounded),
-                      ),
-                      Expanded(
-                        child: InkWell(
-                          onTap: _pickDate,
-                          borderRadius: BorderRadius.circular(12),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Column(
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(
-                                      Icons.calendar_today_rounded,
-                                      size: 16,
-                                      color: AppColors.primaryBlue,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      _dateStr,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 16,
+                // Clean Date Switcher Bar
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                  child: AppCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: () => _shiftDay(-1),
+                          icon: const Icon(Icons.chevron_left_rounded),
+                        ),
+                        Expanded(
+                          child: InkWell(
+                            onTap: _pickDate,
+                            borderRadius: BorderRadius.circular(12),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(
+                                        Icons.calendar_today_rounded,
+                                        size: 14,
                                         color: AppColors.primaryBlue,
                                       ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  l10n.onDutySummary(
-                                    onDutyCount,
-                                    _records.length,
+                                      const SizedBox(width: 7),
+                                      Text(
+                                        _dateStr,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15.5,
+                                          color: AppColors.textPrimary(isDark),
+                                          fontFeatures: AppTheme.tabularNums,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
+                                  const SizedBox(height: 5),
+                                  StatusPill(
+                                    compact: true,
+                                    label: l10n.onDutySummary(
+                                      onDutyCount,
+                                      _records.length,
+                                    ),
+                                    color: AppColors.success,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        onPressed: () => _shiftDay(1),
-                        icon: const Icon(Icons.chevron_right_rounded),
-                      ),
-                    ],
+                        IconButton(
+                          onPressed: () => _shiftDay(1),
+                          icon: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
 
-                // Technician Cards
+                // Technician Roster Feed
                 Expanded(
                   child: _loadingDaily
-                      ? const SkeletonCardList(itemCount: 4)
+                      ? const ShimmerSkeletonList(itemCount: 4)
                       : _records.isEmpty
-                          ? Center(child: Text(l10n.noAttendanceData))
+                          ? ListView(
+                              padding: const EdgeInsets.all(20),
+                              children: [
+                                EmptyStateView(
+                                  icon: Icons.groups_outlined,
+                                  title: l10n.noAttendanceData,
+                                ),
+                              ],
+                            )
                           : RefreshIndicator(
+                              color: AppColors.primaryBlue,
                               onRefresh: _loadDailyRoster,
                               child: ListView.separated(
                                 padding:
-                                    const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                                    const EdgeInsets.fromLTRB(16, 6, 16, 20),
                                 itemCount: _records.length,
                                 separatorBuilder: (_, __) =>
                                     const SizedBox(height: 12),
@@ -233,27 +255,37 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                             ),
                 ),
 
-                // Sticky Single Save Roster Button (Engineer / Admin)
+                // Sticky Bottom Save Roster Bar
                 if (canEditRoster && _records.isNotEmpty)
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: _savingRoster ? null : _saveRoster,
-                          icon: _savingRoster
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.save_rounded),
-                          label: Text(l10n.saveRosterButton),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface(isDark),
+                      border: Border(
+                        top: BorderSide(color: AppColors.border(isDark)),
+                      ),
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        child: SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: FilledButton.icon(
+                            onPressed: _savingRoster ? null : _saveRoster,
+                            icon: _savingRoster
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.check_circle_outline_rounded,
+                                    size: 20),
+                            label: Text(l10n.saveRosterButton),
+                          ),
                         ),
                       ),
                     ),
@@ -288,159 +320,352 @@ class _TechnicianRosterCard extends StatelessWidget {
   final bool canEdit;
   final ValueChanged<AttendanceRecordModel> onChanged;
 
+  Future<void> _pickProjectSheet(BuildContext context) async {
+    final l10n = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final chosen = await showModalBottomSheet<int?>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.55,
+        minChildSize: 0.35,
+        maxChildSize: 0.85,
+        builder: (ctx, scrollCtrl) => Column(
+          children: [
+            const SizedBox(height: 12),
+            const SheetHandle(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+              child: Row(
+                children: [
+                  Text(
+                    l10n.assignedProjectLabel,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: AppColors.border(isDark)),
+            Expanded(
+              child: ListView(
+                controller: scrollCtrl,
+                padding: const EdgeInsets.all(14),
+                children: [
+                  _ProjectPickRow(
+                    title: l10n.unassignedProject,
+                    selected: record.assignedProjectId == null,
+                    onTap: () => Navigator.of(ctx).pop(-1),
+                  ),
+                  const SizedBox(height: 8),
+                  ...projects.map(
+                    (p) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _ProjectPickRow(
+                        code: p.code,
+                        title: p.title,
+                        subtitle: p.location,
+                        selected: record.assignedProjectId == p.id,
+                        onTap: () => Navigator.of(ctx).pop(p.id),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (chosen == null) return;
+    if (chosen == -1) {
+      onChanged(record.copyWith(clearAssignedProject: true));
+    } else {
+      final proj = projects.where((p) => p.id == chosen).firstOrNull;
+      onChanged(
+        record.copyWith(
+          assignedProjectId: chosen,
+          assignedProjectCode: proj?.code,
+          assignedProjectTitle: proj?.title,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final statusColor = AppColors.forAttendanceStatus(record.status);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: statusColor.withValues(alpha: 0.16),
-                  child: Text(
-                    record.technician.displayName.isNotEmpty
-                        ? record.technician.displayName[0].toUpperCase()
-                        : 'T',
-                    style: TextStyle(
-                      color: statusColor,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        record.technician.displayName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
+    final assignedLabel = record.assignedProjectId != null
+        ? '[${record.assignedProjectCode ?? ''}] ${record.assignedProjectTitle ?? ''}'
+        : l10n.unassignedProject;
+
+    return AppCard(
+      startAccentColor: statusColor,
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header: Avatar + Name + Job Title + Recorded/Sync Badge
+          Row(
+            children: [
+              AvatarCircle(
+                name: record.technician.displayName,
+                size: 38,
+                accent: statusColor,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      record.technician.displayName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
                       ),
-                      if (record.technician.jobTitle.isNotEmpty)
-                        Text(
-                          record.technician.jobTitle,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
+                    ),
+                    if (record.technician.jobTitle.isNotEmpty)
+                      Text(
+                        record.technician.jobTitle,
+                        style: TextStyle(fontSize: 12.5, color: muted),
+                      ),
+                  ],
                 ),
-                if (!record.isRecorded)
-                  StatusPill(
-                    label: l10n.notRecordedYet,
-                    color: AppColors.muted,
-                  )
-                else
-                  SyncStatusBadge(syncStatus: record.syncStatus),
-              ],
-            ),
-            const SizedBox(height: 12),
+              ),
+              if (!record.isRecorded)
+                StatusPill(
+                  compact: true,
+                  label: l10n.notRecordedYet,
+                  color: AppColors.muted,
+                )
+              else
+                SyncStatusBadge(syncStatus: record.syncStatus),
+            ],
+          ),
+          const SizedBox(height: 13),
 
-            // 30-Second 1-Tap Status Chip Grid
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+          // 1-Tap Colored Segmented Status Chips Tray
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: AppColors.canvas(isDark),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: AppColors.border(isDark)),
+            ),
+            child: Wrap(
+              spacing: 5,
+              runSpacing: 5,
               children: AppConstants.attendanceStatuses.map((st) {
                 final selected = record.status == st;
                 final col = AppColors.forAttendanceStatus(st);
-                return ChoiceChip(
-                  selected: selected,
-                  showCheckmark: false,
-                  selectedColor: col,
-                  label: Text(L10nLabels.attendanceStatus(l10n, st)),
-                  labelStyle: TextStyle(
-                    color: selected ? Colors.white : null,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12.5,
-                  ),
-                  onSelected: canEdit
-                      ? (_) {
-                          final nowTime = DateFormat('HH:mm:ss')
-                              .format(DateTime.now());
-                          final absentish =
-                              st == 'ABSENT' || st == 'LEAVE' || st == 'DAY_OFF';
-                          onChanged(
-                            record.copyWith(
-                              status: st,
-                              checkInTime: absentish
-                                  ? null
-                                  : (record.checkInTime ?? nowTime),
-                              clearCheckInTime: absentish,
+                return Material(
+                  color: selected ? col : Colors.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: canEdit
+                        ? () {
+                            final nowTime =
+                                DateFormat('HH:mm:ss').format(DateTime.now());
+                            final absentish = st == 'ABSENT' ||
+                                st == 'LEAVE' ||
+                                st == 'DAY_OFF';
+                            onChanged(
+                              record.copyWith(
+                                status: st,
+                                checkInTime: absentish
+                                    ? null
+                                    : (record.checkInTime ?? nowTime),
+                                clearCheckInTime: absentish,
+                              ),
+                            );
+                          }
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: selected ? Colors.white : col,
+                              shape: BoxShape.circle,
                             ),
-                          );
-                        }
-                      : null,
+                          ),
+                          const SizedBox(width: 5.5),
+                          Text(
+                            L10nLabels.attendanceStatus(l10n, st),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: selected
+                                  ? Colors.white
+                                  : AppColors.textSecondary(isDark),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 );
               }).toList(),
             ),
-            const SizedBox(height: 12),
+          ),
+          const SizedBox(height: 11),
 
-            // Assigned Project Dropdown
-            DropdownButtonFormField<int?>(
-              initialValue: projects.any((p) => p.id == record.assignedProjectId)
-                  ? record.assignedProjectId
-                  : null,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: l10n.assignedProjectLabel,
-                isDense: true,
-                prefixIcon: const Icon(Icons.work_outline_rounded, size: 19),
+          // Assigned Project Pill Selector (opens ModalBottomSheet)
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: canEdit ? () => _pickProjectSheet(context) : null,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.subtle(isDark),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border(isDark)),
               ),
-              items: [
-                DropdownMenuItem<int?>(
-                  value: null,
-                  child: Text(l10n.unassignedProject),
-                ),
-                ...projects.map((p) => DropdownMenuItem<int?>(
-                      value: p.id,
-                      child: Text(
-                        '[${p.code}] ${p.title}',
-                        overflow: TextOverflow.ellipsis,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.folder_outlined,
+                    size: 16,
+                    color: record.assignedProjectId != null
+                        ? AppColors.primaryBlue
+                        : muted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      assignedLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: record.assignedProjectId != null
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: record.assignedProjectId != null
+                            ? AppColors.textPrimary(isDark)
+                            : muted,
                       ),
-                    )),
-              ],
-              onChanged: canEdit
-                  ? (pid) {
-                      if (pid == null) {
-                        onChanged(record.copyWith(clearAssignedProject: true));
-                      } else {
-                        final proj =
-                            projects.where((p) => p.id == pid).firstOrNull;
-                        onChanged(
-                          record.copyWith(
-                            assignedProjectId: pid,
-                            assignedProjectCode: proj?.code,
-                            assignedProjectTitle: proj?.title,
-                          ),
-                        );
-                      }
-                    }
-                  : null,
-            ),
-            const SizedBox(height: 10),
-
-            // Assigned Task Note
-            TextFormField(
-              key: ValueKey('note-${record.date}-${record.technicianId}'),
-              initialValue: record.assignedTaskNote,
-              enabled: canEdit,
-              decoration: InputDecoration(
-                hintText: l10n.taskNoteHint,
-                isDense: true,
-                prefixIcon: const Icon(Icons.notes_rounded, size: 19),
+                    ),
+                  ),
+                  if (canEdit)
+                    Icon(
+                      Icons.unfold_more_rounded,
+                      size: 18,
+                      color: muted,
+                    ),
+                ],
               ),
-              onChanged: (v) => onChanged(record.copyWith(assignedTaskNote: v)),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 8),
+
+          // Compact Task Note Input
+          TextFormField(
+            key: ValueKey('note-${record.date}-${record.technicianId}'),
+            initialValue: record.assignedTaskNote,
+            enabled: canEdit,
+            style: const TextStyle(fontSize: 13),
+            decoration: InputDecoration(
+              hintText: l10n.taskNoteHint,
+              isDense: true,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              prefixIcon: const Icon(Icons.notes_rounded, size: 17),
+            ),
+            onChanged: (v) => onChanged(record.copyWith(assignedTaskNote: v)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProjectPickRow extends StatelessWidget {
+  const _ProjectPickRow({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.code,
+    this.subtitle,
+  });
+
+  final String? code;
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      borderColor: selected ? AppColors.primaryBlue : AppColors.border(isDark),
+      backgroundColor: selected
+          ? AppColors.pillPalette(AppColors.primaryBlue, isDark: isDark).bg
+          : AppColors.surface(isDark),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (code != null)
+                  Text(
+                    code!,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primaryBlue,
+                      fontFeatures: AppTheme.tabularNums,
+                    ),
+                  ),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (subtitle != null && subtitle!.isNotEmpty)
+                  Text(
+                    subtitle!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary(isDark),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (selected)
+            const Icon(
+              Icons.check_circle_rounded,
+              color: AppColors.primaryBlue,
+              size: 20,
+            ),
+        ],
       ),
     );
   }
@@ -469,117 +694,159 @@ class _MonthlyReportTab extends ConsumerWidget {
 
     return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          color: Theme.of(context).brightness == Brightness.dark
-              ? AppColors.darkSurface
-              : AppColors.softBlueTint,
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: onPrevMonth,
-                icon: const Icon(Icons.chevron_left_rounded),
-              ),
-              Expanded(
-                child: Text(
-                  monthLabel,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                    color: AppColors.primaryBlue,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+          child: AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: onPrevMonth,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                Expanded(
+                  child: Text(
+                    monthLabel,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15.5,
+                      fontFeatures: AppTheme.tabularNums,
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                onPressed: onNextMonth,
-                icon: const Icon(Icons.chevron_right_rounded),
-              ),
-            ],
+                IconButton(
+                  onPressed: onNextMonth,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(
           child: !conn.isOnline
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      l10n.reportsOfflineNotice,
-                      textAlign: TextAlign.center,
-                    ),
+              ? Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: EmptyStateView(
+                    icon: Icons.cloud_off_rounded,
+                    title: l10n.reportsOfflineNotice,
+                    accent: AppColors.warning,
                   ),
                 )
               : reportAsync.when(
-                  loading: () => const SkeletonCardList(itemCount: 4),
-                  error: (_, __) => Center(
-                    child: OutlinedButton(
-                      onPressed: () => ref.invalidate(
+                  loading: () => const ShimmerSkeletonList(itemCount: 4),
+                  error: (_, __) => Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: EmptyStateView(
+                      icon: Icons.error_outline_rounded,
+                      title: l10n.errorGeneric,
+                      accent: AppColors.danger,
+                      actionLabel: l10n.retry,
+                      onAction: () => ref.invalidate(
                         monthlyReportProvider((year: year, month: month)),
                       ),
-                      child: Text(l10n.retry),
                     ),
                   ),
                   data: (rows) {
                     if (rows.isEmpty) {
-                      return Center(child: Text(l10n.noAttendanceData));
+                      return Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: EmptyStateView(
+                          icon: Icons.bar_chart_rounded,
+                          title: l10n.noAttendanceData,
+                        ),
+                      );
                     }
                     return ListView.separated(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
                       itemCount: rows.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (context, idx) {
                         final r = rows[idx];
-                        return Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        r.technician.displayName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 15.5,
-                                        ),
+                        final totalDays = r.present +
+                            r.late +
+                            r.absent +
+                            r.leave +
+                            r.errand +
+                            r.dayOff;
+                        final activeDays = r.present + r.late + r.errand;
+                        final pct = totalDays > 0
+                            ? ((activeDays / totalDays) * 100).round()
+                            : 0;
+
+                        return AppCard(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  AvatarCircle(
+                                    name: r.technician.displayName,
+                                    size: 36,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      r.technician.displayName,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
                                       ),
                                     ),
-                                    StatusPill(
-                                      label:
-                                          '${r.distinctProjectsCount} ${l10n.monthlyProjectsWorked}',
-                                      color: AppColors.primaryBlue,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    StatusPill(
-                                      label:
-                                          '${r.updatesLogged} ${l10n.monthlyUpdatesLogged}',
-                                      color: AppColors.skyBlue,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    _CountChip(l10n.attPresent, r.present,
-                                        AppColors.success),
-                                    _CountChip(
-                                        l10n.attLate, r.late, AppColors.warning),
-                                    _CountChip(l10n.attAbsent, r.absent,
-                                        AppColors.danger),
-                                    _CountChip(l10n.attLeave, r.leave,
-                                        AppColors.indigo),
-                                    _CountChip(l10n.attErrand, r.errand,
-                                        AppColors.skyBlue),
-                                    _CountChip(l10n.attDayOff, r.dayOff,
-                                        AppColors.muted),
-                                  ],
-                                ),
-                              ],
-                            ),
+                                  ),
+                                  StatusPill(
+                                    compact: true,
+                                    label:
+                                        '${r.distinctProjectsCount} ${l10n.monthlyProjectsWorked}',
+                                    color: AppColors.primaryBlue,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              SlimProgressBar(
+                                percent: pct,
+                                color: AppColors.success,
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 7,
+                                runSpacing: 7,
+                                children: [
+                                  StatusPill(
+                                    compact: true,
+                                    label: '${l10n.attPresent}: ${r.present}',
+                                    color: AppColors.success,
+                                  ),
+                                  StatusPill(
+                                    compact: true,
+                                    label: '${l10n.attLate}: ${r.late}',
+                                    color: AppColors.warning,
+                                  ),
+                                  StatusPill(
+                                    compact: true,
+                                    label: '${l10n.attAbsent}: ${r.absent}',
+                                    color: AppColors.danger,
+                                  ),
+                                  StatusPill(
+                                    compact: true,
+                                    label: '${l10n.attLeave}: ${r.leave}',
+                                    color: AppColors.indigo,
+                                  ),
+                                  StatusPill(
+                                    compact: true,
+                                    label: '${l10n.attErrand}: ${r.errand}',
+                                    color: AppColors.info,
+                                  ),
+                                  StatusPill(
+                                    compact: true,
+                                    label:
+                                        '${l10n.monthlyUpdatesLogged}: ${r.updatesLogged}',
+                                    color: AppColors.muted,
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         );
                       },
@@ -588,34 +855,6 @@ class _MonthlyReportTab extends ConsumerWidget {
                 ),
         ),
       ],
-    );
-  }
-}
-
-class _CountChip extends StatelessWidget {
-  const _CountChip(this.label, this.count, this.color);
-
-  final String label;
-  final int count;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        '$label: $count',
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w700,
-          fontSize: 12.5,
-        ),
-      ),
     );
   }
 }

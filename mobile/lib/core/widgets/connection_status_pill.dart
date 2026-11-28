@@ -8,11 +8,11 @@ import '../l10n/generated/app_localizations.dart';
 import '../l10n/l10n_helpers.dart';
 import '../sync/sync_engine.dart';
 import '../theme/app_theme.dart';
-import 'shimmer_skeleton.dart';
+import 'ui_kit.dart';
 
-/// Sleek, compact Executive AppBar cluster:
-/// Minimal connection status pill (`LAN` emerald / `Remote` blue / `Offline · N` amber)
-/// + clean User Avatar button opening Settings.
+/// Compact AppBar Connection Status Pill:
+/// Green `LAN` / Blue `Remote` / Amber `Offline · N` pill with 6px status dot
+/// + clean circular User Avatar button opening `/settings`.
 class ConnectionStatusPill extends ConsumerWidget {
   const ConnectionStatusPill({
     super.key,
@@ -63,61 +63,61 @@ class ConnectionStatusPill extends ConsumerWidget {
     final palette = AppColors.pillPalette(seedColor, isDark: isDark);
 
     return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 12),
+      padding: const EdgeInsetsDirectional.only(end: 14),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(999),
-            onTap: onTap ??
-                () {
-                  if (conn.isOnline && pendingCount > 0) {
-                    ref.read(syncEngineProvider.notifier).syncNow();
-                  } else {
-                    context.push('/settings');
-                  }
-                },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: palette.bg,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: palette.dot.withValues(alpha: 0.22),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (syncState.isSyncing)
-                    SizedBox(
-                      width: 8,
-                      height: 8,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 1.6,
+          Material(
+            color: palette.bg,
+            shape: StadiumBorder(
+              side: BorderSide(color: palette.dot.withValues(alpha: 0.25)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap ??
+                  () {
+                    if (conn.isOnline && pendingCount > 0) {
+                      ref.read(syncEngineProvider.notifier).syncNow();
+                    } else {
+                      context.push('/settings');
+                    }
+                  },
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (syncState.isSyncing)
+                      SizedBox(
+                        width: 9,
+                        height: 9,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.7,
+                          color: palette.text,
+                        ),
+                      )
+                    else
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: palette.dot,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      style: TextStyle(
                         color: palette.text,
-                      ),
-                    )
-                  else
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: palette.dot,
-                        shape: BoxShape.circle,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: AppTheme.tabularNums,
                       ),
                     ),
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: palette.text,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: AppTheme.tabularNums,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -126,25 +126,10 @@ class ConnectionStatusPill extends ConsumerWidget {
             InkWell(
               borderRadius: BorderRadius.circular(999),
               onTap: () => context.push('/settings'),
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryBlue,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.18),
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  userInitials(user.displayName),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              child: AvatarCircle(
+                name: user.displayName,
+                size: 34,
+                solid: true,
               ),
             ),
           ],
@@ -154,18 +139,20 @@ class ConnectionStatusPill extends ConsumerWidget {
   }
 }
 
-/// Semantic Status Pill: rounded-full, soft tinted background + crisp text + 6px status dot.
+/// Soft-tinted semantic status pill with `6px` colored status dot and stadium radius.
 class StatusPill extends StatelessWidget {
   const StatusPill({
     super.key,
     required this.label,
     required this.color,
     this.icon,
+    this.compact = false,
   });
 
   final String label;
   final Color color;
   final IconData? icon;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +160,10 @@ class StatusPill extends StatelessWidget {
     final palette = AppColors.pillPalette(color, isDark: isDark);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 3 : 4,
+      ),
       decoration: BoxDecoration(
         color: palette.bg,
         borderRadius: BorderRadius.circular(999),
@@ -183,7 +173,7 @@ class StatusPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null)
-            Icon(icon, size: 11, color: palette.text)
+            Icon(icon, size: compact ? 11 : 12, color: palette.text)
           else
             Container(
               width: 6,
@@ -193,13 +183,13 @@ class StatusPill extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
             ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 5.5),
           Text(
             label,
             style: TextStyle(
               color: palette.text,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+              fontSize: compact ? 11 : 11.5,
+              fontWeight: FontWeight.w700,
               fontFeatures: AppTheme.tabularNums,
             ),
           ),
@@ -233,6 +223,7 @@ class SyncStatusBadge extends StatelessWidget {
       child: StatusPill(
         label: L10nLabels.syncStatus(l10n, syncStatus),
         color: color,
+        compact: true,
       ),
     );
   }

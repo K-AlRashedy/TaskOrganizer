@@ -13,6 +13,7 @@ import '../../core/sync/photo_compressor.dart';
 import '../../core/sync/sync_engine.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
+import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
 import '../auth/qr_scanner_screen.dart';
 import '../reports/reports_provider.dart';
@@ -92,7 +93,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     if (conn.isOnline) {
       try {
-        payload = await ref.read(reportsRepositoryProvider).fetchSetupQrPayload();
+        payload =
+            await ref.read(reportsRepositoryProvider).fetchSetupQrPayload();
       } catch (_) {}
     }
 
@@ -100,7 +102,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(l10n.showQrForTeam),
+        title: Text(
+          l10n.showQrForTeam,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
         content: SizedBox(
           width: 260,
           child: Column(
@@ -111,17 +116,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.borderLight),
                 ),
                 child: QrImageView(
                   data: jsonEncode(payload),
                   version: QrVersions.auto,
-                  size: 210,
+                  size: 204,
                 ),
               ),
               const SizedBox(height: 12),
               Text(
                 'LAN: ${payload['lan_url'] ?? '-'}\nRemote: ${payload['remote_url'] ?? '-'}',
-                style: const TextStyle(fontSize: 12),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontFeatures: AppTheme.tabularNums,
+                ),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -184,357 +193,490 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final syncState = ref.watch(syncEngineProvider);
     final queueAsync = ref.watch(syncQueueStreamProvider);
     final user = ref.watch(authProvider).user;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.settingsTitle),
-        actions: const [ConnectionStatusPill()],
+        actions: const [ConnectionStatusPill(showAvatar: false)],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
         children: [
-          // 1. Language & Theme Card
-          _SectionTitle(l10n.appearanceSection),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          // Profile Hero Card
+          if (user != null) ...[
+            AppCard(
+              padding: const EdgeInsets.all(16),
+              child: Row(
                 children: [
-                  Text(l10n.languageLabel,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  SegmentedButton<String>(
-                    segments: [
-                      ButtonSegment(
-                          value: 'ar', label: Text(l10n.arabicOption)),
-                      ButtonSegment(
-                          value: 'en', label: Text(l10n.englishOption)),
-                    ],
-                    selected: {prefs.locale.languageCode},
-                    onSelectionChanged: (sel) {
-                      ref
-                          .read(authProvider.notifier)
-                          .updatePreferredLanguage(sel.first);
-                    },
+                  AvatarCircle(
+                    name: user.displayName,
+                    size: 48,
+                    solid: true,
                   ),
-                  const SizedBox(height: 16),
-                  Text(l10n.themeLabel,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  SegmentedButton<ThemeMode>(
-                    segments: [
-                      ButtonSegment(
-                          value: ThemeMode.system,
-                          label: Text(l10n.themeSystem)),
-                      ButtonSegment(
-                          value: ThemeMode.light, label: Text(l10n.themeLight)),
-                      ButtonSegment(
-                          value: ThemeMode.dark, label: Text(l10n.themeDark)),
-                    ],
-                    selected: {prefs.themeMode},
-                    onSelectionChanged: (sel) {
-                      ref
-                          .read(appPreferencesProvider.notifier)
-                          .setThemeMode(sel.first);
-                    },
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user.displayName,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '@${user.username}',
+                              style: TextStyle(fontSize: 12.5, color: muted),
+                            ),
+                            StatusPill(
+                              compact: true,
+                              label: L10nLabels.role(l10n, user.role),
+                              color: AppColors.primaryBlue,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(height: 20),
+          ],
+
+          // 1. Appearance (Language & Theme)
+          SectionHeader(title: l10n.appearanceSection),
+          const SizedBox(height: 10),
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.languageLabel,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(value: 'ar', label: Text(l10n.arabicOption)),
+                    ButtonSegment(value: 'en', label: Text(l10n.englishOption)),
+                  ],
+                  selected: {prefs.locale.languageCode},
+                  onSelectionChanged: (sel) {
+                    ref
+                        .read(authProvider.notifier)
+                        .updatePreferredLanguage(sel.first);
+                  },
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  l10n.themeLabel,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<ThemeMode>(
+                  segments: [
+                    ButtonSegment(
+                      value: ThemeMode.system,
+                      label: Text(l10n.themeSystem),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      label: Text(l10n.themeLight),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      label: Text(l10n.themeDark),
+                    ),
+                  ],
+                  selected: {prefs.themeMode},
+                  onSelectionChanged: (sel) {
+                    ref
+                        .read(appPreferencesProvider.notifier)
+                        .setThemeMode(sel.first);
+                  },
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
 
           // 2. Smart Dual-URL Diagnostics & QR Onboarding
-          _SectionTitle(l10n.networkSection),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Text('${l10n.activeModeLabel}: ',
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      StatusPill(
-                        label: switch (conn.mode) {
-                          ConnectionMode.lan => l10n.connLan,
-                          ConnectionMode.remote => l10n.connRemote,
-                          ConnectionMode.checking => l10n.connChecking,
-                          ConnectionMode.offline => l10n.connOffline,
-                        },
-                        color: switch (conn.mode) {
-                          ConnectionMode.lan => AppColors.success,
-                          ConnectionMode.remote => AppColors.royalBlue,
-                          ConnectionMode.checking => AppColors.muted,
-                          ConnectionMode.offline => AppColors.warning,
-                        },
+          SectionHeader(title: l10n.networkSection),
+          const SizedBox(height: 10),
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      l10n.activeModeLabel,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: muted,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _lanCtrl,
-                    decoration: InputDecoration(
-                      labelText: l10n.lanUrlLabel,
-                      prefixIcon: const Icon(Icons.wifi_rounded),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _remoteCtrl,
-                    decoration: InputDecoration(
-                      labelText: l10n.remoteUrlLabel,
-                      prefixIcon: const Icon(Icons.public_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _testing ? null : _saveAndPing,
-                          icon: _testing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.speed_rounded, size: 18),
-                          label: Text(l10n.testConnections),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: _scanQr,
-                        icon: const Icon(Icons.qr_code_scanner_rounded,
-                            size: 18),
-                        label: Text(l10n.scanQrSetup),
-                      ),
-                    ],
-                  ),
-                  if (_pingReport != null) ...[
-                    const SizedBox(height: 10),
-                    _DiagLine(
-                      title: l10n.connLan,
-                      res: _pingReport!.lan,
-                    ),
-                    const SizedBox(height: 6),
-                    _DiagLine(
-                      title: l10n.connRemote,
-                      res: _pingReport!.remote,
+                    const Spacer(),
+                    StatusPill(
+                      label: switch (conn.mode) {
+                        ConnectionMode.lan => l10n.connLan,
+                        ConnectionMode.remote => l10n.connRemote,
+                        ConnectionMode.checking => l10n.connChecking,
+                        ConnectionMode.offline => l10n.connOffline,
+                      },
+                      color: switch (conn.mode) {
+                        ConnectionMode.lan => AppColors.success,
+                        ConnectionMode.remote => AppColors.primaryBlue,
+                        ConnectionMode.checking => AppColors.muted,
+                        ConnectionMode.offline => AppColors.warning,
+                      },
                     ),
                   ],
-                  if (user?.canViewQrSetup ?? false) ...[
-                    const SizedBox(height: 10),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _lanCtrl,
+                  decoration: InputDecoration(
+                    labelText: l10n.lanUrlLabel,
+                    prefixIcon: const Icon(Icons.wifi_rounded, size: 19),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _remoteCtrl,
+                  decoration: InputDecoration(
+                    labelText: l10n.remoteUrlLabel,
+                    prefixIcon: const Icon(Icons.public_rounded, size: 19),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _testing ? null : _saveAndPing,
+                        icon: _testing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.speed_rounded, size: 18),
+                        label: Text(l10n.testConnections),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      onPressed: _showOnboardingQrDialog,
-                      icon: const Icon(Icons.qr_code_2_rounded),
-                      label: Text(l10n.showQrForTeam),
+                      onPressed: _scanQr,
+                      icon: const Icon(
+                        Icons.qr_code_scanner_rounded,
+                        size: 18,
+                      ),
+                      label: Text(l10n.scanQrSetup),
                     ),
                   ],
+                ),
+                if (_pingReport != null) ...[
+                  const SizedBox(height: 12),
+                  AppCard(
+                    padding: const EdgeInsets.all(12),
+                    backgroundColor: AppColors.canvas(isDark),
+                    child: Column(
+                      children: [
+                        _DiagLine(title: l10n.connLan, res: _pingReport!.lan),
+                        const Divider(height: 16),
+                        _DiagLine(
+                          title: l10n.connRemote,
+                          res: _pingReport!.remote,
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
-              ),
+                if (user?.canViewQrSetup ?? false) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _showOnboardingQrDialog,
+                    icon: const Icon(Icons.qr_code_2_rounded, size: 19),
+                    label: Text(l10n.showQrForTeam),
+                  ),
+                ],
+              ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
 
           // 3. Offline Sync Queue Inspector
-          _SectionTitle(l10n.syncQueueSection),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: syncState.isSyncing
-                              ? null
-                              : () => ref
-                                  .read(syncEngineProvider.notifier)
-                                  .syncNow(),
-                          icon: syncState.isSyncing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.sync_rounded, size: 18),
-                          label: Text(l10n.syncNowButton),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
+          SectionHeader(title: l10n.syncQueueSection),
+          const SizedBox(height: 10),
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
                         onPressed: syncState.isSyncing
                             ? null
                             : () => ref
                                 .read(syncEngineProvider.notifier)
-                                .syncNow(forceRetryAll: true),
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
-                        label: Text(l10n.retryAllFailed),
+                                .syncNow(),
+                        icon: syncState.isSyncing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.sync_rounded, size: 18),
+                        label: Text(l10n.syncNowButton),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  queueAsync.when(
-                    loading: () => const LinearProgressIndicator(),
-                    error: (_, __) => Text(l10n.errorGeneric),
-                    data: (items) {
-                      if (items.isEmpty) {
-                        return Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppColors.success.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(12),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: syncState.isSyncing
+                          ? null
+                          : () => ref
+                              .read(syncEngineProvider.notifier)
+                              .syncNow(forceRetryAll: true),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(l10n.retryAllFailed),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                queueAsync.when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (_, __) => Text(l10n.errorGeneric),
+                  data: (items) {
+                    if (items.isEmpty) {
+                      return Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.pillPalette(
+                            AppColors.success,
+                            isDark: isDark,
+                          ).bg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.success.withValues(alpha: 0.25),
                           ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.check_circle_rounded,
-                                  color: AppColors.success),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  l10n.syncQueueEmpty,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.check_circle_rounded,
+                              color: AppColors.success,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                l10n.syncQueueEmpty,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
                                 ),
                               ),
-                            ],
-                          ),
-                        );
-                      }
-                      return Column(
-                        children: items
-                            .map(
-                              (item) => ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: Icon(
-                                  item.status == 'FAILED'
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return Column(
+                      children: items.asMap().entries.map((entry) {
+                        final item = entry.value;
+                        final isFailed = item.status == 'FAILED';
+                        return Column(
+                          children: [
+                            if (entry.key > 0)
+                              Divider(
+                                height: 18,
+                                color: AppColors.border(isDark),
+                              ),
+                            Row(
+                              children: [
+                                Icon(
+                                  isFailed
                                       ? Icons.error_outline_rounded
                                       : Icons.cloud_upload_outlined,
-                                  color: item.status == 'FAILED'
+                                  color: isFailed
                                       ? AppColors.danger
                                       : AppColors.warning,
+                                  size: 20,
                                 ),
-                                title: Text(
-                                  item.actionType,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13.5,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.actionType,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      Text(
+                                        item.lastError ??
+                                            L10nLabels.syncStatus(
+                                              l10n,
+                                              item.status,
+                                            ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: muted,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                subtitle: Text(
-                                  item.lastError ??
-                                      L10nLabels.syncStatus(l10n, item.status),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                trailing: TextButton(
+                                TextButton(
                                   onPressed: () => ref
                                       .read(syncEngineProvider.notifier)
                                       .retrySingleItem(item.id),
                                   child: Text(l10n.retryItem),
                                 ),
-                              ),
-                            )
-                            .toList(),
-                      );
-                    },
-                  ),
-                ],
-              ),
+                              ],
+                            ),
+                          ],
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
 
-          // 4. Local Image Cache Manager
-          _SectionTitle(l10n.cacheSection),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.cleaning_services_rounded,
-                  color: AppColors.primaryBlue),
-              title: Text(l10n.clearImageCache),
-              onTap: _clearImageCache,
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          // 5. Account & Sign Out
-          _SectionTitle(l10n.accountSection),
-          Card(
+          // 4. Storage & Sign Out Action Cards (Zero raw ListTile)
+          SectionHeader(title: l10n.accountSection),
+          const SizedBox(height: 10),
+          AppCard(
+            padding: EdgeInsets.zero,
             child: Column(
               children: [
-                if (user != null)
-                  ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: AppColors.primaryBlue,
-                      child: Text(
-                        user.displayName.isNotEmpty
-                            ? user.displayName[0].toUpperCase()
-                            : 'U',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
+                InkWell(
+                  onTap: _clearImageCache,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 15,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppColors.pillPalette(
+                              AppColors.primaryBlue,
+                              isDark: isDark,
+                            ).bg,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.cleaning_services_rounded,
+                            size: 17,
+                            color: AppColors.primaryBlue,
+                          ),
                         ),
-                      ),
-                    ),
-                    title: Text(
-                      user.displayName,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      '${L10nLabels.role(l10n, user.role)} (@${user.username})',
-                    ),
-                  ),
-                const Divider(height: 1),
-                ListTile(
-                  leading:
-                      const Icon(Icons.logout_rounded, color: AppColors.danger),
-                  title: Text(
-                    l10n.logoutButton,
-                    style: const TextStyle(
-                      color: AppColors.danger,
-                      fontWeight: FontWeight.w700,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            l10n.clearImageCache,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: muted,
+                        ),
+                      ],
                     ),
                   ),
+                ),
+                Divider(height: 1, color: AppColors.border(isDark)),
+                InkWell(
                   onTap: _confirmLogout,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 15,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppColors.pillPalette(
+                              AppColors.danger,
+                              isDark: isDark,
+                            ).bg,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.logout_rounded,
+                            size: 17,
+                            color: AppColors.danger,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            l10n.logoutButton,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 4, right: 4),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: AppColors.primaryBlue,
-            ),
       ),
     );
   }
@@ -557,20 +699,13 @@ class _DiagLine extends StatelessWidget {
             : l10n.unreachable);
 
     return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Icon(
-          res.reachable ? Icons.check_circle_rounded : Icons.cancel_rounded,
-          color: col,
-          size: 18,
+        Text(
+          title,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(width: 8),
-        Text('$title: ', style: const TextStyle(fontWeight: FontWeight.w700)),
-        Expanded(
-          child: Text(
-            statusTxt,
-            style: TextStyle(color: col, fontWeight: FontWeight.w600),
-          ),
-        ),
+        StatusPill(label: statusTxt, color: col, compact: true),
       ],
     );
   }
