@@ -2,18 +2,30 @@
 <#
 .SYNOPSIS
     One-time setup on Windows Server (10.3.16.11) to enable automatic deployment on every `git push`.
-    Safely links an existing C:\Projects\TaskOrganizer folder to GitHub without touching .env, venv, or media/,
-    then installs a 1-minute Windows Scheduled Task running auto_update_from_git.ps1 as SYSTEM.
+    Must be run in an Administrator PowerShell window.
 #>
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
+
+# 0. Require Administrator privileges upfront
+$isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator
+)
+if (-not $isAdmin) {
+    Write-Host "[ERROR] Please close this window, right-click PowerShell -> 'Run as administrator', and run this script again." -ForegroundColor Red
+    exit 1
+}
 
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host " GitHub Auto-Update Setup for Industrial Projects & Maintenance   " -ForegroundColor Cyan
 Write-Host "==================================================================" -ForegroundColor Cyan
 
-# 1. Verify Git is installed on Windows Server
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+# 1. Verify Git is installed
+$GitExe = (Get-Command git -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1)
+if (-not $GitExe -and (Test-Path "C:\Program Files\Git\cmd\git.exe")) {
+    $GitExe = "C:\Program Files\Git\cmd\git.exe"
+}
+if (-not $GitExe) {
     Write-Host "[ERROR] Git is not installed on this server. Install Git for Windows from https://git-scm.com/download/win then re-run." -ForegroundColor Red
     exit 1
 }
@@ -24,46 +36,52 @@ if ([string]::IsNullOrWhiteSpace($RepoRoot)) { $RepoRoot = "C:\Projects\TaskOrga
 $Branch = Read-Host "Git branch to track [default: main]"
 if ([string]::IsNullOrWhiteSpace($Branch)) { $Branch = "main" }
 
-$RepoUrl = Read-Host "GitHub Repo HTTPS URL (e.g. https://github.com/USERNAME/TaskOrganizer.git)"
+$RepoUrl = Read-Host "GitHub Repo HTTPS URL [default: https://github.com/K-AlRashedy/TaskOrganizer.git]"
 $RepoUrl = $RepoUrl.Trim()
 if ([string]::IsNullOrWhiteSpace($RepoUrl)) {
-    Write-Host "[ERROR] Repository URL is required." -ForegroundColor Red
-    exit 1
+    $RepoUrl = "https://github.com/K-AlRashedy/TaskOrganizer.git"
 }
 
 $PatSecure = Read-Host "GitHub Fine-Grained Read-Only Token (leave empty if Public repo)" -AsSecureString
 $PatPlain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($PatSecure))
 
 if (-not [string]::IsNullOrWhiteSpace($PatPlain)) {
-    # Embed read-only token cleanly so SYSTEM service can fetch even when no user is logged into RDP
     $cleanUrl = $RepoUrl -replace "^https://([^@]+@)?", ""
     $AuthUrl = "https://x-access-token:${PatPlain}@${cleanUrl}"
 } else {
     $AuthUrl = $RepoUrl
 }
 
-# 2. Initialize / Attach Git to existing folder WITHOUT deleting .env, venv, or media/
+# 2. Link / Update Git repo safely (preserves .env, venv/, media/, logs/)
 New-Item -ItemType Directory -Force -Path $RepoRoot | Out-Null
 Set-Location $RepoRoot
 
-# Allow SYSTEM account to operate on this git repository
-git config --system --add safe.directory $RepoRoot
+# Trust repo for SYSTEM Scheduled Task (use wildcard so backslash/forward-slash never mismatches)
+& $GitExe config --system --add safe.directory '*' 2>&1 | Out-Null
 
 if (-not (Test-Path (Join-Path $RepoRoot ".git"))) {
-    Write-Host "[1/3] Linking existing folder to GitHub (preserving .env, venv, media/)..." -ForegroundColor Green
-    git init
-    git remote add origin $AuthUrl
+    Write-Host "[1/4] Linking existing folder to GitHub..." -ForegroundColor Green
+    & $GitExe -c safe.directory=* init
+    & $GitExe -c safe.directory=* remote add origin $AuthUrl
 } else {
-    Write-Host "[1/3] Updating origin remote URL..." -ForegroundColor Green
-    git remote set-url origin $AuthUrl
+    Write-Host "[1/4] Updating origin remote URL..." -ForegroundColor Green
+    & $GitExe -c safe.directory=* remote set-url origin $AuthUrl
 }
 
-Write-Host "[2/3] Fetching branch '$Branch' and syncing tracked files (leaving .env, venv, media untouched)..." -ForegroundColor Green
-git fetch origin $Branch
-git checkout -f -B $Branch "origin/$Branch"
+Write-Host "[2/4] Fetching branch '$Branch' and syncing tracked files..." -ForegroundColor Green
+& $GitExe -c safe.directory=* fetch origin $Branch
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] git fetch failed. Check internet/repo URL/token." -ForegroundColor Red
+    exit 1
+}
+& $GitExe -c safe.directory=* checkout -f -B $Branch "origin/$Branch"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] git checkout failed." -ForegroundColor Red
+    exit 1
+}
 
 # 3. Register 1-minute Scheduled Task running as SYSTEM
-Write-Host "[3/3] Installing 1-minute Auto-Update Windows Scheduled Task..." -ForegroundColor Green
+Write-Host "[3/4] Installing 1-minute Auto-Update Windows Scheduled Task..." -ForegroundColor Green
 $UpdateScript = Join-Path $RepoRoot "backend\deploy\auto_update_from_git.ps1"
 $TaskName = "IndustrialProjMgmtAutoUpdate"
 
@@ -96,8 +114,11 @@ Register-ScheduledTask `
     -Settings $Settings `
     -Force | Out-Null
 
+# 4. Run first forced deploy immediately (pip + migrate + collectstatic + service restart)
+Write-Host "[4/4] Running initial deploy (migrate, collectstatic & service restart)..." -ForegroundColor Green
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $UpdateScript -RepoRoot $RepoRoot -Branch $Branch -Force
+
 Write-Host ""
-Write-Host "[SUCCESS] GitHub Auto-Update is ACTIVE!" -ForegroundColor Green
-Write-Host "  Every time you run 'git push' from your dev PC:" -ForegroundColor White
-Write-Host "  -> Within 60 seconds, $env:COMPUTERNAME will automatically pull, migrate, collectstatic & restart!" -ForegroundColor White
-Write-Host "  -> Update log: $RepoRoot\backend\logs\auto_update.log" -ForegroundColor Gray
+Write-Host "[SUCCESS] GitHub Auto-Update is ACTIVE and deployed!" -ForegroundColor Green
+Write-Host "  Every future 'git push' deploys automatically within 60 seconds." -ForegroundColor White
+Write-Host "  Log file: $RepoRoot\backend\logs\auto_update.log" -ForegroundColor Gray
