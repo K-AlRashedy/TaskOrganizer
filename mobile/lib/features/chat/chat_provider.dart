@@ -1,17 +1,156 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/config/app_preferences.dart';
 import '../../core/config/connection_manager.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_provider.dart';
 import 'chat_models.dart';
 
+class PendingOutboxMessage {
+  const PendingOutboxMessage({
+    required this.localId,
+    required this.roomId,
+    required this.body,
+    required this.createdAt,
+    this.referencedProjectId,
+    this.referencedUpdateId,
+    this.replyToId,
+    this.imageFilePath,
+  });
+
+  final String localId;
+  final int roomId;
+  final String body;
+  final String createdAt;
+  final int? referencedProjectId;
+  final int? referencedUpdateId;
+  final int? replyToId;
+  final String? imageFilePath;
+
+  Map<String, dynamic> toJson() => {
+        'local_id': localId,
+        'room_id': roomId,
+        'body': body,
+        'created_at': createdAt,
+        'referenced_project_id': referencedProjectId,
+        'referenced_update_id': referencedUpdateId,
+        'reply_to_id': replyToId,
+        'image_file_path': imageFilePath,
+      };
+
+  factory PendingOutboxMessage.fromJson(Map<String, dynamic> j) =>
+      PendingOutboxMessage(
+        localId: j['local_id']?.toString() ?? '',
+        roomId: (j['room_id'] as num?)?.toInt() ?? 0,
+        body: j['body']?.toString() ?? '',
+        createdAt: j['created_at']?.toString() ?? '',
+        referencedProjectId: (j['referenced_project_id'] as num?)?.toInt(),
+        referencedUpdateId: (j['referenced_update_id'] as num?)?.toInt(),
+        replyToId: (j['reply_to_id'] as num?)?.toInt(),
+        imageFilePath: j['image_file_path']?.toString(),
+      );
+}
+
 class ChatRepository {
-  ChatRepository(this._api);
+  ChatRepository(this._api, this._prefs);
 
   final ApiClient _api;
+  final SharedPreferences _prefs;
+
+  static const _cacheRoomsKey = 'chat_cache_rooms_v1';
+  static const _outboxKey = 'chat_pending_outbox_v1';
+
+  String _roomCacheKey(int roomId) => 'chat_cache_msgs_$roomId';
+
+  Map<String, dynamic>? loadCachedRoomsRaw() {
+    final raw = _prefs.getString(_cacheRoomsKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<ChatMessageModel> loadCachedMessages(int roomId) {
+    final raw = _prefs.getString(_roomCacheKey(roomId));
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(ChatMessageModel.fromJson)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveCachedMessages(int roomId, List<ChatMessageModel> msgs) async {
+    try {
+      final trimmed = msgs.length > 60 ? msgs.sublist(msgs.length - 60) : msgs;
+      await _prefs.setString(
+        _roomCacheKey(roomId),
+        jsonEncode(trimmed.map((m) => m.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
+
+  List<PendingOutboxMessage> loadOutbox() {
+    final raw = _prefs.getString(_outboxKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(PendingOutboxMessage.fromJson)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveOutbox(List<PendingOutboxMessage> items) async {
+    await _prefs.setString(
+      _outboxKey,
+      jsonEncode(items.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> enqueueOfflineMessage(PendingOutboxMessage item) async {
+    final current = [...loadOutbox(), item];
+    await saveOutbox(current);
+  }
+
+  Future<int> flushOutbox() async {
+    final pending = loadOutbox();
+    if (pending.isEmpty) return 0;
+    final remaining = <PendingOutboxMessage>[];
+    int sentCount = 0;
+
+    for (final item in pending) {
+      try {
+        await sendMessageOnline(
+          roomId: item.roomId,
+          body: item.body,
+          referencedProjectId: item.referencedProjectId,
+          referencedUpdateId: item.referencedUpdateId,
+          replyToId: item.replyToId,
+          imageFilePath: item.imageFilePath,
+        );
+        sentCount++;
+      } catch (_) {
+        remaining.add(item);
+      }
+    }
+    await saveOutbox(remaining);
+    return sentCount;
+  }
 
   Future<({
     List<ChatRoomModel> rooms,
@@ -21,6 +160,18 @@ class ChatRepository {
   })> fetchRooms() async {
     final resp = await _api.dio.get<Map<String, dynamic>>('/chat/rooms/');
     final data = resp.data ?? const {};
+    try {
+      await _prefs.setString(_cacheRoomsKey, jsonEncode(data));
+    } catch (_) {}
+    return _parseRoomsData(data);
+  }
+
+  ({
+    List<ChatRoomModel> rooms,
+    List<ChatMemberModel> teamMembers,
+    int totalUnread,
+    ChatMutePrefs mutePrefs,
+  }) _parseRoomsData(Map<String, dynamic> data) {
     final rooms = ((data['rooms'] as List<dynamic>?) ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(ChatRoomModel.fromJson)
@@ -71,7 +222,7 @@ class ChatRepository {
     return (room: room, messages: msgs);
   }
 
-  Future<ChatMessageModel> sendMessage({
+  Future<ChatMessageModel> sendMessageOnline({
     required int roomId,
     String body = '',
     int? referencedProjectId,
@@ -121,13 +272,6 @@ class ChatRepository {
     return ChatReferenceOptions.fromJson(resp.data ?? const {});
   }
 
-  Future<ChatMutePrefs> fetchMutePrefs() async {
-    final resp = await _api.dio.get<Map<String, dynamic>>(
-      '/notifications/preferences/',
-    );
-    return ChatMutePrefs.fromJson(resp.data ?? const {});
-  }
-
   Future<ChatMutePrefs> updateMutePrefs(Map<String, bool> patch) async {
     final resp = await _api.dio.patch<Map<String, dynamic>>(
       '/notifications/preferences/',
@@ -138,7 +282,10 @@ class ChatRepository {
 }
 
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
-  return ChatRepository(ref.read(apiClientProvider));
+  return ChatRepository(
+    ref.read(apiClientProvider),
+    ref.read(sharedPreferencesProvider),
+  );
 });
 
 class ChatRoomsState {
@@ -157,6 +304,17 @@ class ChatRoomsState {
   final ChatMutePrefs mutePrefs;
   final bool isLoading;
   final bool hasError;
+
+  ChatRoomModel? get groupRoom =>
+      rooms.where((r) => r.isGroup).firstOrNull;
+
+  List<ChatRoomModel> get directRooms =>
+      rooms.where((r) => !r.isGroup).toList();
+
+  int get groupUnread => groupRoom?.unreadCount ?? 0;
+
+  int get directUnread =>
+      directRooms.fold<int>(0, (sum, r) => sum + r.unreadCount);
 
   ChatRoomsState copyWith({
     List<ChatRoomModel>? rooms,
@@ -179,6 +337,7 @@ class ChatRoomsState {
 
 class ChatRoomsNotifier extends StateNotifier<ChatRoomsState> {
   ChatRoomsNotifier(this._ref) : super(const ChatRoomsState()) {
+    _hydrateFromCache();
     _ref.listen<AuthState>(authProvider, (_, next) {
       if (next.isAuthenticated) {
         unawaited(refresh(silent: true));
@@ -186,12 +345,37 @@ class ChatRoomsNotifier extends StateNotifier<ChatRoomsState> {
         state = const ChatRoomsState();
       }
     });
+    _ref.listen<ConnectionStatus>(connectionManagerProvider, (prev, next) {
+      if (next.isOnline && !(prev?.isOnline ?? false)) {
+        unawaited(_flushAndRefresh());
+      }
+    });
     if (_ref.read(authProvider).isAuthenticated) {
-      unawaited(refresh(silent: true));
+      unawaited(_flushAndRefresh());
     }
   }
 
   final Ref _ref;
+
+  void _hydrateFromCache() {
+    final repo = _ref.read(chatRepositoryProvider);
+    final raw = repo.loadCachedRoomsRaw();
+    if (raw == null) return;
+    final parsed = repo._parseRoomsData(raw);
+    state = state.copyWith(
+      rooms: parsed.rooms,
+      teamMembers: parsed.teamMembers,
+      totalUnread: parsed.totalUnread,
+      mutePrefs: parsed.mutePrefs,
+    );
+  }
+
+  Future<void> _flushAndRefresh() async {
+    if (!_ref.read(authProvider).isAuthenticated) return;
+    if (!_ref.read(connectionManagerProvider).isOnline) return;
+    await _ref.read(chatRepositoryProvider).flushOutbox();
+    await refresh(silent: true);
+  }
 
   Future<void> refresh({bool silent = false}) async {
     if (!_ref.read(authProvider).isAuthenticated) return;
@@ -200,6 +384,7 @@ class ChatRoomsNotifier extends StateNotifier<ChatRoomsState> {
       state = state.copyWith(isLoading: true, hasError: false);
     }
     try {
+      await _ref.read(chatRepositoryProvider).flushOutbox();
       final res = await _ref.read(chatRepositoryProvider).fetchRooms();
       state = state.copyWith(
         rooms: res.rooms,
@@ -218,25 +403,33 @@ class ChatRoomsNotifier extends StateNotifier<ChatRoomsState> {
   }
 
   Future<ChatRoomModel?> startDirect(int userId) async {
+    // Return already-open local room immediately if present (works even offline!)
+    final existing = state.directRooms
+        .where((r) => r.otherUser?.id == userId)
+        .firstOrNull;
+    if (!_ref.read(connectionManagerProvider).isOnline) {
+      return existing;
+    }
     try {
-      final room = await _ref.read(chatRepositoryProvider).startDirectChat(userId);
+      final room =
+          await _ref.read(chatRepositoryProvider).startDirectChat(userId);
       await refresh(silent: true);
       return room;
     } catch (_) {
-      return null;
+      return existing;
     }
   }
 
   Future<bool> toggleRoomMute(int roomId, bool isMuted) async {
-    // Optimistic update
     state = state.copyWith(
       rooms: state.rooms
           .map((r) => r.id == roomId ? r.copyWith(isMuted: isMuted) : r)
           .toList(),
     );
     try {
-      final confirmed =
-          await _ref.read(chatRepositoryProvider).toggleRoomMute(roomId, isMuted);
+      final confirmed = await _ref
+          .read(chatRepositoryProvider)
+          .toggleRoomMute(roomId, isMuted);
       state = state.copyWith(
         rooms: state.rooms
             .map((r) => r.id == roomId ? r.copyWith(isMuted: confirmed) : r)

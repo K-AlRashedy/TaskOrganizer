@@ -163,7 +163,6 @@ class _MainShellScaffold extends ConsumerWidget {
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final chatLabel = isArabic ? 'المحادثات' : 'Chat';
     final idx = _selectedIndex();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isTabletOrWider = AppBreakpoints.isTabletOrWider(context);
     final isWide = AppBreakpoints.isWide(context);
 
@@ -536,7 +535,7 @@ class _MainShellScaffold extends ConsumerWidget {
       );
     }
 
-    // PHONE SHELL (< 700dp): Crisp 5-Tab Bottom NavigationBar (incl. Chat) + Glowing FAB
+    // PHONE SHELL (< 700dp): Flagship 5-Tab Bottom Dock with Raised Royal-Blue Center Chat Hero Button
     final showLogFab = (user?.canLogUpdates ?? false) && (idx == 0 || idx == 1);
     final bottomNavIdx = idx > 4 ? 0 : idx;
 
@@ -544,6 +543,7 @@ class _MainShellScaffold extends ConsumerWidget {
       body: child,
       floatingActionButton: showLogFab
           ? Container(
+              margin: const EdgeInsets.only(bottom: 6),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
@@ -570,58 +570,280 @@ class _MainShellScaffold extends ConsumerWidget {
           : null,
       bottomNavigationBar: idx == 5
           ? null
-          : Container(
-              decoration: BoxDecoration(
-                color: AppColors.surface(isDark),
-                border: Border(
-                  top: BorderSide(
-                    color: AppColors.border(isDark),
-                    width: 1,
-                  ),
+          : MobileFiveTabBottomDock(
+              selectedIndex: bottomNavIdx,
+              chatUnread: chatUnread,
+              onSelect: (target) => _navigate(context, target),
+              dashboardLabel: l10n.navDashboard,
+              projectsLabel: l10n.navProjects,
+              chatLabel: chatLabel,
+              attendanceLabel: l10n.navAttendance,
+              reportsLabel: l10n.navReports,
+            ),
+    );
+  }
+}
+
+/// Bespoke 5-tab Mobile Bottom Dock (< 700dp only) featuring a prominent raised
+/// royal-blue circular Chat hero button dead-center between Dashboard/Projects and Attendance/Reports.
+class MobileFiveTabBottomDock extends StatelessWidget {
+  const MobileFiveTabBottomDock({
+    required this.selectedIndex,
+    required this.chatUnread,
+    required this.onSelect,
+    required this.dashboardLabel,
+    required this.projectsLabel,
+    required this.chatLabel,
+    required this.attendanceLabel,
+    required this.reportsLabel,
+  });
+
+  final int selectedIndex;
+  final int chatUnread;
+  final ValueChanged<int> onSelect;
+  final String dashboardLabel;
+  final String projectsLabel;
+  final String chatLabel;
+  final String attendanceLabel;
+  final String reportsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = AppColors.surface(isDark);
+    final border = AppColors.border(isDark);
+    final chatActive = selectedIndex == 2;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border(top: BorderSide(color: border, width: 1)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
+            blurRadius: 18,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 68,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: _DockNavItem(
+                  icon: Icons.space_dashboard_outlined,
+                  activeIcon: Icons.space_dashboard_rounded,
+                  label: dashboardLabel,
+                  active: selectedIndex == 0,
+                  onTap: () => onSelect(0),
                 ),
               ),
-              child: NavigationBar(
-                selectedIndex: bottomNavIdx,
-                onDestinationSelected: (target) => _navigate(context, target),
-                destinations: [
-                  NavigationDestination(
-                    icon: const Icon(Icons.space_dashboard_outlined),
-                    selectedIcon: const Icon(Icons.space_dashboard_rounded),
-                    label: l10n.navDashboard,
-                  ),
-                  NavigationDestination(
-                    icon: const Icon(Icons.folder_outlined),
-                    selectedIcon: const Icon(Icons.folder_rounded),
-                    label: l10n.navProjects,
-                  ),
-                  NavigationDestination(
-                    icon: Badge(
-                      isLabelVisible: chatUnread > 0,
-                      backgroundColor: AppColors.success,
-                      label: Text(chatUnread > 99 ? '99+' : '$chatUnread'),
-                      child: const Icon(Icons.chat_bubble_outline_rounded),
-                    ),
-                    selectedIcon: Badge(
-                      isLabelVisible: chatUnread > 0,
-                      backgroundColor: AppColors.success,
-                      label: Text(chatUnread > 99 ? '99+' : '$chatUnread'),
-                      child: const Icon(Icons.chat_bubble_rounded),
-                    ),
-                    label: chatLabel,
-                  ),
-                  NavigationDestination(
-                    icon: const Icon(Icons.fact_check_outlined),
-                    selectedIcon: const Icon(Icons.fact_check_rounded),
-                    label: l10n.navAttendance,
-                  ),
-                  NavigationDestination(
-                    icon: const Icon(Icons.assessment_outlined),
-                    selectedIcon: const Icon(Icons.assessment_rounded),
-                    label: l10n.navReports,
-                  ),
-                ],
+              Expanded(
+                child: _DockNavItem(
+                  icon: Icons.folder_outlined,
+                  activeIcon: Icons.folder_rounded,
+                  label: projectsLabel,
+                  active: selectedIndex == 1,
+                  onTap: () => onSelect(1),
+                ),
               ),
+
+              // CENTER HERO CHAT BUTTON (Big Glowing Royal-Blue Circle)
+              SizedBox(
+                width: 82,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.topCenter,
+                  children: [
+                    Positioned(
+                      top: -18,
+                      child: GestureDetector(
+                        onTap: () => onSelect(2),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              width: 58,
+                              height: 58,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: chatActive
+                                      ? const [
+                                          Color(0xFF2563EB),
+                                          Color(0xFF1D4ED8),
+                                        ]
+                                      : const [
+                                          Color(0xFF3B82F6),
+                                          Color(0xFF2563EB),
+                                        ],
+                                ),
+                                border: Border.all(
+                                  color: surface,
+                                  width: 3.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.primaryBlue.withValues(
+                                      alpha: chatActive ? 0.45 : 0.32,
+                                    ),
+                                    blurRadius: chatActive ? 18 : 14,
+                                    offset: const Offset(0, 5),
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.chat_bubble_rounded,
+                                color: Colors.white,
+                                size: 26,
+                              ),
+                            ),
+                            if (chatUnread > 0)
+                              PositionedDirectional(
+                                top: 0,
+                                end: -2,
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 20,
+                                    minHeight: 20,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.success,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: surface,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    chatUnread > 99 ? '99+' : '$chatUnread',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      fontFeatures: AppTheme.tabularNums,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 7,
+                      left: 0,
+                      right: 0,
+                      child: GestureDetector(
+                        onTap: () => onSelect(2),
+                        child: Text(
+                          chatLabel,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight:
+                                chatActive ? FontWeight.w800 : FontWeight.w700,
+                            color: chatActive
+                                ? AppColors.primaryBlue
+                                : AppColors.textSecondary(isDark),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Expanded(
+                child: _DockNavItem(
+                  icon: Icons.fact_check_outlined,
+                  activeIcon: Icons.fact_check_rounded,
+                  label: attendanceLabel,
+                  active: selectedIndex == 3,
+                  onTap: () => onSelect(3),
+                ),
+              ),
+              Expanded(
+                child: _DockNavItem(
+                  icon: Icons.assessment_outlined,
+                  activeIcon: Icons.assessment_rounded,
+                  label: reportsLabel,
+                  active: selectedIndex == 4,
+                  onTap: () => onSelect(4),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockNavItem extends StatelessWidget {
+  const _DockNavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = active ? AppColors.primaryBlue : AppColors.textSecondary(isDark);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: active
+                  ? AppColors.pillPalette(AppColors.primaryBlue, isDark: isDark)
+                      .bg
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
             ),
+            child: Icon(active ? activeIcon : icon, size: 21, color: fg),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

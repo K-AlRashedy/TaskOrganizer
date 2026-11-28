@@ -233,6 +233,7 @@ class ChatMessageModel {
     this.referencedUpdate,
     this.replyTo,
     this.mentionedUsernames = const [],
+    this.isPending = false,
   });
 
   final int id;
@@ -248,6 +249,48 @@ class ChatMessageModel {
   final ChatReplyPreview? replyTo;
   final List<String> mentionedUsernames;
   final String createdAt;
+  final bool isPending;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'room_id': roomId,
+        'sender_id': senderId,
+        'sender_username': senderUsername,
+        'sender_name': senderName,
+        'sender_role': senderRole,
+        'body': body,
+        'image_url': imageUrl,
+        'referenced_project': referencedProject == null
+            ? null
+            : {
+                'id': referencedProject!.id,
+                'code': referencedProject!.code,
+                'title': referencedProject!.title,
+                'status': referencedProject!.status,
+                'progress_percent': referencedProject!.progressPercent,
+              },
+        'referenced_update': referencedUpdate == null
+            ? null
+            : {
+                'id': referencedUpdate!.id,
+                'project_id': referencedUpdate!.projectId,
+                'project_code': referencedUpdate!.projectCode,
+                'project_title': referencedUpdate!.projectTitle,
+                'update_type': referencedUpdate!.updateType,
+                'author_name': referencedUpdate!.authorName,
+                'description': referencedUpdate!.description,
+              },
+        'reply_to': replyTo == null
+            ? null
+            : {
+                'id': replyTo!.id,
+                'sender_name': replyTo!.senderName,
+                'body': replyTo!.body,
+              },
+        'mentioned_usernames': mentionedUsernames,
+        'created_at': createdAt,
+        'is_pending': isPending,
+      };
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
     return ChatMessageModel(
@@ -272,6 +315,7 @@ class ChatMessageModel {
           .map((e) => e.toString())
           .toList(),
       createdAt: json['created_at']?.toString() ?? '',
+      isPending: json['is_pending'] == true,
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/config/app_preferences.dart';
 import '../../core/config/connection_manager.dart';
@@ -198,8 +199,11 @@ class _MuteSettingsSheet extends ConsumerWidget {
 }
 
 /// Main Chat Hub (`/chat`):
-/// - On Tablet / Wide (`>= 860dp`): WhatsApp iPad / Desktop 2-pane split layout!
-/// - On Phone (`< 860dp`): Clean WhatsApp mobile conversations list -> pushes `/chat/:id`.
+/// - Automatically enters the **Team Group Chat** immediately!
+/// - On Mobile (`< 860dp`): Sleek top switcher between **جروب الفريق (default active)**
+///   and **محادثات خاصة** (with 1-tap Team Members avatar rail to DM any colleague, even offline!).
+/// - On Tablet / Wide (`>= 860dp`): WhatsApp 2-Pane Split Layout with Team Group Chat open
+///   by default + Quick Team Members DM rail inside the sidebar.
 class ChatHubScreen extends ConsumerStatefulWidget {
   const ChatHubScreen({super.key, this.initialRoomId});
 
@@ -212,6 +216,7 @@ class ChatHubScreen extends ConsumerStatefulWidget {
 class _ChatHubScreenState extends ConsumerState<ChatHubScreen> {
   final _searchCtrl = TextEditingController();
   int? _selectedRoomId;
+  int _mobileMode = 0; // 0 = Auto Team Group Chat, 1 = Private DMs & Team Directory
   Timer? _roomsTimer;
 
   @override
@@ -234,116 +239,23 @@ class _ChatHubScreenState extends ConsumerState<ChatHubScreen> {
     super.dispose();
   }
 
-  Future<void> _openNewDirectChatPicker() async {
+  Future<void> _openDirectWithMember(ChatMemberModel member) async {
     final isArabic = ref.read(appPreferencesProvider).isArabic;
-    final members = ref.read(chatRoomsStateProvider).teamMembers;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = AppColors.textSecondary(isDark);
-
-    final chosenUserId = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 520),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.58,
-        minChildSize: 0.35,
-        maxChildSize: 0.85,
-        builder: (ctx, scrollCtrl) => Column(
-          children: [
-            const SizedBox(height: 12),
-            const SheetHandle(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-              child: Row(
-                children: [
-                  Text(
-                    isArabic ? 'بدء محادثة خاصة' : 'Start Private Chat',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: AppColors.border(isDark)),
-            Expanded(
-              child: members.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          isArabic
-                              ? 'لا يوجد أعضاء فريق آخرون متاحون حالياً.'
-                              : 'No other active team members found.',
-                          style: TextStyle(color: muted),
-                        ),
-                      ),
-                    )
-                  : ListView.separated(
-                      controller: scrollCtrl,
-                      padding: const EdgeInsets.all(14),
-                      itemCount: members.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (context, idx) {
-                        final m = members[idx];
-                        return AppCard(
-                          onTap: () => Navigator.of(ctx).pop(m.id),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 11,
-                          ),
-                          child: Row(
-                            children: [
-                              AvatarCircle(
-                                name: m.displayName,
-                                size: 38,
-                                solid: true,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      m.displayName,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                    Text(
-                                      '@${m.username}${m.jobTitle.isNotEmpty ? ' · ${m.jobTitle}' : ''}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const Icon(
-                                Icons.chat_rounded,
-                                size: 19,
-                                color: AppColors.primaryBlue,
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (chosenUserId == null || !mounted) return;
     final room =
-        await ref.read(chatRoomsStateProvider.notifier).startDirect(chosenUserId);
-    if (room == null || !mounted) return;
+        await ref.read(chatRoomsStateProvider.notifier).startDirect(member.id);
+    if (!mounted) return;
+    if (room == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic
+                ? 'تعذر فتح المحادثة الآن — تأكد من تحديث السيرفر والاتصال'
+                : 'Could not open private chat — check connection',
+          ),
+        ),
+      );
+      return;
+    }
 
     if (AppBreakpoints.useTwoColumnContent(context)) {
       setState(() => _selectedRoomId = room.id);
@@ -356,166 +268,561 @@ class _ChatHubScreenState extends ConsumerState<ChatHubScreen> {
   @override
   Widget build(BuildContext context) {
     final isArabic = ref.watch(appPreferencesProvider).isArabic;
-    final conn = ref.watch(connectionManagerProvider);
     final roomsState = ref.watch(chatRoomsStateProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
     final isTabletOrWider = AppBreakpoints.isTabletOrWider(context);
     final isSplitChat = AppBreakpoints.useTwoColumnContent(context);
 
+    final groupRoom = roomsState.groupRoom;
+    final directRooms = roomsState.directRooms;
+    final members = roomsState.teamMembers;
+
+    // Auto-select pinned Team Group on wide split-pane
+    int? activeId = _selectedRoomId;
+    if (isSplitChat && activeId == null && groupRoom != null) {
+      activeId = groupRoom.id;
+    } else if (isSplitChat && activeId == null && roomsState.rooms.isNotEmpty) {
+      activeId = roomsState.rooms.first.id;
+    }
+
     final q = _searchCtrl.text.trim().toLowerCase();
-    final filteredRooms = roomsState.rooms.where((r) {
+    final filteredAllRooms = roomsState.rooms.where((r) {
       if (q.isEmpty) return true;
       return r.titleAr.toLowerCase().contains(q) ||
           r.titleEn.toLowerCase().contains(q) ||
           r.lastMessagePreview.toLowerCase().contains(q);
     }).toList();
 
-    // Auto-select pinned Team Group on wide split-pane if nothing selected yet
-    int? activeId = _selectedRoomId;
-    if (isSplitChat && activeId == null && roomsState.rooms.isNotEmpty) {
-      activeId = roomsState.rooms.first.id;
-    }
+    final filteredDirectRooms = directRooms.where((r) {
+      if (q.isEmpty) return true;
+      return r.titleAr.toLowerCase().contains(q) ||
+          r.titleEn.toLowerCase().contains(q) ||
+          r.lastMessagePreview.toLowerCase().contains(q);
+    }).toList();
 
-    Widget buildRoomsListPane() {
-      return Column(
-        children: [
-          Container(
-            color: AppColors.surface(isDark),
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchCtrl,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: isArabic
-                          ? 'ابحث في المحادثات...'
-                          : 'Search chats...',
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                      suffixIcon: _searchCtrl.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close_rounded, size: 17),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                setState(() {});
-                              },
-                            )
-                          : null,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: isArabic ? 'كتم الإشعارات' : 'Mute settings',
-                  onPressed: () => showMuteSettingsSheet(context, ref),
-                  style: IconButton.styleFrom(
-                    backgroundColor: AppColors.subtle(isDark),
-                    foregroundColor: AppColors.textSecondary(isDark),
-                  ),
-                  icon: const Icon(Icons.notifications_off_outlined, size: 19),
-                ),
-                const SizedBox(width: 6),
-                IconButton(
-                  tooltip: isArabic ? 'محادثة خاصة جديدة' : 'New private chat',
-                  onPressed: conn.isOnline ? _openNewDirectChatPicker : null,
-                  style: IconButton.styleFrom(
-                    backgroundColor: AppColors.primaryBlue,
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: const Icon(Icons.add_comment_rounded, size: 19),
-                ),
-              ],
+    Widget buildQuickMembersStrip() {
+      if (members.isEmpty) return const SizedBox.shrink();
+      return Container(
+        color: AppColors.surface(isDark),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              isArabic
+                  ? 'راسل أي عضو من الفريق (حتى لو أوفلاين)'
+                  : 'Direct message any teammate (even offline)',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: muted,
+              ),
             ),
-          ),
-          Divider(height: 1, color: AppColors.border(isDark)),
-          Expanded(
-            child: !conn.isOnline && roomsState.rooms.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: EmptyStateView(
-                      icon: Icons.wifi_off_rounded,
-                      title: isArabic
-                          ? 'المحادثات تتطلب اتصال بالسيرفر'
-                          : 'Chat requires server connection',
-                      accent: AppColors.warning,
-                    ),
-                  )
-                : roomsState.isLoading && roomsState.rooms.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
-                    : RefreshIndicator(
-                        color: AppColors.primaryBlue,
-                        onRefresh: () =>
-                            ref.read(chatRoomsStateProvider.notifier).refresh(),
-                        child: ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
-                          itemCount: filteredRooms.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, idx) {
-                            final r = filteredRooms[idx];
-                            final selected = isSplitChat && activeId == r.id;
-                            return _ChatRoomTile(
-                              room: r,
-                              selected: selected,
-                              isArabic: isArabic,
-                              onTap: () async {
-                                if (isSplitChat) {
-                                  setState(() => _selectedRoomId = r.id);
-                                } else {
-                                  await context.push('/chat/${r.id}');
-                                  ref
-                                      .read(chatRoomsStateProvider.notifier)
-                                      .refresh(silent: true);
-                                }
-                              },
-                            );
-                          },
-                        ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 76,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: members.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (context, idx) {
+                  final m = members[idx];
+                  final existingDm = directRooms
+                      .where((r) => r.otherUser?.id == m.id)
+                      .firstOrNull;
+                  final dmUnread = existingDm?.unreadCount ?? 0;
+
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _openDirectWithMember(m),
+                    child: SizedBox(
+                      width: 66,
+                      child: Column(
+                        children: [
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(2.5),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: dmUnread > 0
+                                        ? AppColors.success
+                                        : AppColors.primaryBlue
+                                            .withValues(alpha: 0.35),
+                                    width: 2,
+                                  ),
+                                ),
+                                child: AvatarCircle(
+                                  name: m.displayName,
+                                  size: 44,
+                                  solid: true,
+                                ),
+                              ),
+                              if (dmUnread > 0)
+                                PositionedDirectional(
+                                  top: -2,
+                                  end: -2,
+                                  child: Container(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 18,
+                                      minHeight: 18,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.success,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: AppColors.surface(isDark),
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      '$dmUnread',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            m.displayName.split(' ').first,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary(isDark),
+                            ),
+                          ),
+                        ],
                       ),
-          ),
-        ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(isArabic ? 'المحادثات' : 'Team Chat'),
-        actions: [ConnectionStatusPill(showAvatar: !isTabletOrWider)],
-      ),
-      body: isSplitChat
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 340,
-                  child: buildRoomsListPane(),
-                ),
-                VerticalDivider(width: 1, color: AppColors.border(isDark)),
-                Expanded(
-                  child: activeId != null
-                      ? ChatThreadPane(
-                          key: ValueKey('pane-room-$activeId'),
-                          roomId: activeId,
-                          showHeaderBar: true,
-                        )
-                      : Center(
-                          child: EmptyStateView(
-                            icon: Icons.forum_outlined,
-                            title: isArabic
-                                ? 'اختر محادثة للبدء'
-                                : 'Select a conversation',
+    Widget buildErrorOrSyncPlaceholder() {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: EmptyStateView(
+              icon: Icons.chat_bubble_outline_rounded,
+              title: isArabic
+                  ? 'جاري الاتصال بغرفة المحادثات...'
+                  : 'Connecting to Team Chat...',
+              subtitle: isArabic
+                  ? 'تأكد من الاتصال بالسيرفر وتحديثه لآخر نسخة لتفعيل الجروب والرسائل الخاصة.'
+                  : 'Make sure the server is reachable and migrated to the latest version.',
+              actionLabel: isArabic ? 'إعادة المحاولة' : 'Retry',
+              onAction: () =>
+                  ref.read(chatRoomsStateProvider.notifier).refresh(),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // WIDE TABLET / DESKTOP LAYOUT (>= 860dp): WhatsApp Split-Pane
+    if (isSplitChat) {
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(isArabic ? 'المحادثات' : 'Team Chat'),
+          actions: [ConnectionStatusPill(showAvatar: !isTabletOrWider)],
+        ),
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 348,
+              child: Column(
+                children: [
+                  Container(
+                    color: AppColors.surface(isDark),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _searchCtrl,
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              hintText: isArabic
+                                  ? 'ابحث في المحادثات...'
+                                  : 'Search chats...',
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              prefixIcon:
+                                  const Icon(Icons.search_rounded, size: 19),
+                              suffixIcon: _searchCtrl.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.close_rounded,
+                                          size: 17),
+                                      onPressed: () {
+                                        _searchCtrl.clear();
+                                        setState(() {});
+                                      },
+                                    )
+                                  : null,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          tooltip: isArabic ? 'كتم الإشعارات' : 'Mute settings',
+                          onPressed: () => showMuteSettingsSheet(context, ref),
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.subtle(isDark),
+                            foregroundColor: AppColors.textSecondary(isDark),
+                          ),
+                          icon: const Icon(
+                            Icons.notifications_off_outlined,
+                            size: 19,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  buildQuickMembersStrip(),
+                  Divider(height: 1, color: AppColors.border(isDark)),
+                  Expanded(
+                    child: roomsState.isLoading && roomsState.rooms.isEmpty
+                        ? const Center(child: CircularProgressIndicator())
+                        : roomsState.rooms.isEmpty
+                            ? buildErrorOrSyncPlaceholder()
+                            : RefreshIndicator(
+                                color: AppColors.primaryBlue,
+                                onRefresh: () => ref
+                                    .read(chatRoomsStateProvider.notifier)
+                                    .refresh(),
+                                child: ListView.separated(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(12, 10, 12, 24),
+                                  itemCount: filteredAllRooms.length,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(height: 8),
+                                  itemBuilder: (context, idx) {
+                                    final r = filteredAllRooms[idx];
+                                    return _ChatRoomTile(
+                                      room: r,
+                                      selected: activeId == r.id,
+                                      isArabic: isArabic,
+                                      onTap: () =>
+                                          setState(() => _selectedRoomId = r.id),
+                                    );
+                                  },
+                                ),
+                              ),
+                  ),
+                ],
+              ),
+            ),
+            VerticalDivider(width: 1, color: AppColors.border(isDark)),
+            Expanded(
+              child: activeId != null
+                  ? ChatThreadPane(
+                      key: ValueKey('pane-room-$activeId'),
+                      roomId: activeId,
+                      showHeaderBar: true,
+                    )
+                  : buildErrorOrSyncPlaceholder(),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // MOBILE LAYOUT (< 860dp): Auto-enters Team Group Chat immediately with a crisp
+    // top segmented switcher to jump to Private DMs & Team Directory in 1 tap!
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppColors.primaryBlue, Color(0xFF06B6D4)],
+                ),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                _mobileMode == 0
+                    ? Icons.groups_rounded
+                    : Icons.lock_outline_rounded,
+                color: Colors.white,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                _mobileMode == 0
+                    ? (isArabic ? 'جروب الفريق' : 'Team Group')
+                    : (isArabic ? 'محادثات خاصة' : 'Private Chats'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          if (_mobileMode == 0 && groupRoom != null)
+            IconButton(
+              tooltip: groupRoom.isMuted
+                  ? (isArabic ? 'إلغاء كتم الجروب' : 'Unmute group')
+                  : (isArabic ? 'كتم الجروب' : 'Mute group'),
+              onPressed: () => ref
+                  .read(chatRoomsStateProvider.notifier)
+                  .toggleRoomMute(groupRoom.id, !groupRoom.isMuted),
+              icon: Icon(
+                groupRoom.isMuted
+                    ? Icons.volume_off_rounded
+                    : Icons.notifications_outlined,
+                size: 20,
+                color: groupRoom.isMuted ? AppColors.warning : null,
+              ),
+            ),
+          IconButton(
+            tooltip: isArabic ? 'إعدادات كتم الصوت' : 'Mute settings',
+            onPressed: () => showMuteSettingsSheet(context, ref),
+            icon: const Icon(Icons.tune_rounded, size: 20),
+          ),
+          ConnectionStatusPill(showAvatar: !isTabletOrWider),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Clean WhatsApp Mode Switcher: [ Team Group (Default) | Private DMs ]
+          Container(
+            color: AppColors.surface(isDark),
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppColors.subtle(isDark),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: AppColors.border(isDark)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _ModeTabPill(
+                      icon: Icons.groups_rounded,
+                      label: isArabic ? 'جروب الفريق' : 'Team Group',
+                      badgeCount: roomsState.groupUnread,
+                      active: _mobileMode == 0,
+                      onTap: () => setState(() => _mobileMode = 0),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: _ModeTabPill(
+                      icon: Icons.person_rounded,
+                      label: isArabic ? 'رسائل خاصة' : 'Private DMs',
+                      badgeCount: roomsState.directUnread,
+                      active: _mobileMode == 1,
+                      onTap: () => setState(() => _mobileMode = 1),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Divider(height: 1, color: AppColors.border(isDark)),
+
+          // Active Mode Body
+          Expanded(
+            child: _mobileMode == 0
+                ? (groupRoom != null
+                    ? ChatThreadPane(
+                        key: ValueKey('mobile-group-${groupRoom.id}'),
+                        roomId: groupRoom.id,
+                        showHeaderBar: false,
+                      )
+                    : (roomsState.isLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : buildErrorOrSyncPlaceholder()))
+                : Column(
+                    children: [
+                      buildQuickMembersStrip(),
+                      Divider(height: 1, color: AppColors.border(isDark)),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                        child: TextField(
+                          controller: _searchCtrl,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            hintText: isArabic
+                                ? 'ابحث في المحادثات الخاصة...'
+                                : 'Search private chats...',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            prefixIcon:
+                                const Icon(Icons.search_rounded, size: 19),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: filteredDirectRooms.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: EmptyStateView(
+                                    icon: Icons.mark_chat_unread_outlined,
+                                    title: isArabic
+                                        ? 'لا توجد محادثات خاصة بعد'
+                                        : 'No private chats yet',
+                                    subtitle: isArabic
+                                        ? 'اضغط على أي زميل من الأعلى لبدء محادثة خاصة فوراً حتى لو كان أوفلاين.'
+                                        : 'Tap any teammate above to start a private message anytime, even if they are offline.',
+                                  ),
+                                ),
+                              )
+                            : RefreshIndicator(
+                                color: AppColors.primaryBlue,
+                                onRefresh: () => ref
+                                    .read(chatRoomsStateProvider.notifier)
+                                    .refresh(),
+                                child: ListView.separated(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(14, 8, 14, 24),
+                                  itemCount: filteredDirectRooms.length,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(height: 8),
+                                  itemBuilder: (context, idx) {
+                                    final r = filteredDirectRooms[idx];
+                                    return _ChatRoomTile(
+                                      room: r,
+                                      selected: false,
+                                      isArabic: isArabic,
+                                      onTap: () async {
+                                        await context.push('/chat/${r.id}');
+                                        ref
+                                            .read(
+                                                chatRoomsStateProvider.notifier)
+                                            .refresh(silent: true);
+                                      },
+                                    );
+                                  },
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModeTabPill extends StatelessWidget {
+  const _ModeTabPill({
+    required this.icon,
+    required this.label,
+    required this.badgeCount,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final int badgeCount;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: active ? AppColors.primaryBlue : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: active ? Colors.white : AppColors.textSecondary(isDark),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color:
+                        active ? Colors.white : AppColors.textSecondary(isDark),
+                  ),
+                ),
+              ),
+              if (badgeCount > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: active ? Colors.white : AppColors.success,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badgeCount > 99 ? '99+' : '$badgeCount',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: active ? AppColors.primaryBlue : Colors.white,
+                      fontFeatures: AppTheme.tabularNums,
+                    ),
+                  ),
                 ),
               ],
-            )
-          : buildRoomsListPane(),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -564,7 +871,8 @@ class _ChatRoomTile extends StatelessWidget {
             ),
             alignment: Alignment.center,
             child: room.isGroup
-                ? const Icon(Icons.groups_rounded, color: Colors.white, size: 22)
+                ? const Icon(Icons.groups_rounded,
+                    color: Colors.white, size: 22)
                 : Text(
                     _initials(room.localizedTitle(isArabic)),
                     style: const TextStyle(
@@ -597,9 +905,7 @@ class _ChatRoomTile extends StatelessWidget {
                       timeStr,
                       style: TextStyle(
                         fontSize: 11,
-                        color: room.unreadCount > 0
-                            ? AppColors.success
-                            : muted,
+                        color: room.unreadCount > 0 ? AppColors.success : muted,
                         fontWeight: room.unreadCount > 0
                             ? FontWeight.w800
                             : FontWeight.w500,
@@ -627,11 +933,7 @@ class _ChatRoomTile extends StatelessWidget {
                     ),
                     if (room.isMuted) ...[
                       const SizedBox(width: 6),
-                      Icon(
-                        Icons.volume_off_rounded,
-                        size: 15,
-                        color: muted,
-                      ),
+                      Icon(Icons.volume_off_rounded, size: 15, color: muted),
                     ],
                     if (room.unreadCount > 0) ...[
                       const SizedBox(width: 6),
@@ -682,8 +984,8 @@ class ChatThreadScreen extends ConsumerWidget {
         .rooms
         .where((r) => r.id == roomId)
         .firstOrNull;
-    final title = room?.localizedTitle(isArabic) ??
-        (isArabic ? 'المحادثة' : 'Chat');
+    final title =
+        room?.localizedTitle(isArabic) ?? (isArabic ? 'المحادثة' : 'Chat');
 
     return Scaffold(
       appBar: AppBar(
@@ -701,7 +1003,8 @@ class ChatThreadScreen extends ConsumerWidget {
               ),
               alignment: Alignment.center,
               child: (room?.isGroup ?? false)
-                  ? const Icon(Icons.groups_rounded, color: Colors.white, size: 18)
+                  ? const Icon(Icons.groups_rounded,
+                      color: Colors.white, size: 18)
                   : Text(
                       _initials(title),
                       style: const TextStyle(
@@ -758,6 +1061,7 @@ class ChatThreadScreen extends ConsumerWidget {
 }
 
 /// Reusable WhatsApp-style interactive Chat Thread with live 4s polling,
+/// offline local cache + offline outbox queue (send anytime, syncs when online!),
 /// `@mention` colleague picker, `#update / project` reference cards, replies & photos.
 class ChatThreadPane extends ConsumerStatefulWidget {
   const ChatThreadPane({
@@ -774,6 +1078,7 @@ class ChatThreadPane extends ConsumerStatefulWidget {
 }
 
 class _ChatThreadPaneState extends ConsumerState<ChatThreadPane> {
+  static const _uuid = Uuid();
   final _draftCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
   final _picker = ImagePicker();
@@ -792,11 +1097,43 @@ class _ChatThreadPaneState extends ConsumerState<ChatThreadPane> {
   @override
   void initState() {
     super.initState();
+    _hydrateCachedThread();
     _loadMessages(full: true);
     _pollTimer = Timer.periodic(
       const Duration(seconds: 4),
       (_) => _loadMessages(full: false),
     );
+  }
+
+  void _hydrateCachedThread() {
+    final repo = ref.read(chatRepositoryProvider);
+    final cached = repo.loadCachedMessages(widget.roomId);
+    final pendingForRoom = repo
+        .loadOutbox()
+        .where((o) => o.roomId == widget.roomId)
+        .toList();
+    final me = ref.read(authProvider).user;
+
+    final combined = [
+      ...cached,
+      for (final p in pendingForRoom)
+        ChatMessageModel(
+          id: -p.localId.hashCode.abs(),
+          roomId: widget.roomId,
+          senderId: me?.id ?? 0,
+          senderUsername: me?.username ?? '',
+          senderName: me?.displayName ?? '',
+          senderRole: me?.role ?? '',
+          body: p.body,
+          imageUrl: '',
+          createdAt: p.createdAt,
+          isPending: true,
+        ),
+    ];
+    if (combined.isNotEmpty) {
+      _messages = combined;
+      _loading = false;
+    }
   }
 
   @override
@@ -814,26 +1151,37 @@ class _ChatThreadPaneState extends ConsumerState<ChatThreadPane> {
       return;
     }
     try {
-      final afterId = (!full && _messages.isNotEmpty) ? _messages.last.id : 0;
-      final res = await ref
-          .read(chatRepositoryProvider)
-          .fetchMessages(widget.roomId, afterId: afterId);
+      final repo = ref.read(chatRepositoryProvider);
+      final flushed = await repo.flushOutbox();
+
+      final syncedMsgs = _messages.where((m) => !m.isPending && m.id > 0).toList();
+      final afterId = (!full && flushed == 0 && syncedMsgs.isNotEmpty)
+          ? syncedMsgs.last.id
+          : 0;
+
+      final res = await repo.fetchMessages(widget.roomId, afterId: afterId);
       if (!mounted) return;
 
-      final shouldScroll = full || res.messages.isNotEmpty;
+      final shouldScroll = full || flushed > 0 || res.messages.isNotEmpty;
       setState(() {
         _room = res.room;
-        if (full) {
+        if (full || flushed > 0) {
           _messages = res.messages;
         } else {
+          final next = _messages.where((m) => !m.isPending).toList();
           for (final m in res.messages) {
-            if (!_messages.any((x) => x.id == m.id)) {
-              _messages.add(m);
+            if (!next.any((x) => x.id == m.id)) {
+              next.add(m);
             }
           }
+          _messages = next;
         }
         _loading = false;
       });
+      await repo.saveCachedMessages(
+        widget.roomId,
+        _messages.where((m) => !m.isPending && m.id > 0).toList(),
+      );
       ref
           .read(chatRoomsStateProvider.notifier)
           .clearRoomUnreadLocally(widget.roomId);
@@ -864,17 +1212,24 @@ class _ChatThreadPaneState extends ConsumerState<ChatThreadPane> {
       return;
     }
 
+    final isArabic = ref.read(appPreferencesProvider).isArabic;
+    final repo = ref.read(chatRepositoryProvider);
+    final me = ref.read(authProvider).user;
+    final refProj = _selectedProject;
+    final refUpd = _selectedUpdate;
+    final reply = _replyTo;
+    final imgPath = _stagedImagePath;
+
     setState(() => _sending = true);
     try {
-      final sent = await ref.read(chatRepositoryProvider).sendMessage(
-            roomId: widget.roomId,
-            body: text,
-            referencedProjectId:
-                _selectedUpdate == null ? _selectedProject?.id : null,
-            referencedUpdateId: _selectedUpdate?.id,
-            replyToId: _replyTo?.id,
-            imageFilePath: _stagedImagePath,
-          );
+      final sent = await repo.sendMessageOnline(
+        roomId: widget.roomId,
+        body: text,
+        referencedProjectId: refUpd == null ? refProj?.id : null,
+        referencedUpdateId: refUpd?.id,
+        replyToId: reply?.id,
+        imageFilePath: imgPath,
+      );
       if (!mounted) return;
       setState(() {
         if (!_messages.any((x) => x.id == sent.id)) {
@@ -886,29 +1241,80 @@ class _ChatThreadPaneState extends ConsumerState<ChatThreadPane> {
         _selectedUpdate = null;
         _stagedImagePath = null;
       });
+      await repo.saveCachedMessages(
+        widget.roomId,
+        _messages.where((m) => !m.isPending && m.id > 0).toList(),
+      );
       ref.read(chatRoomsStateProvider.notifier).refresh(silent: true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scrollCtrl.hasClients) {
-          _scrollCtrl.animateTo(
-            _scrollCtrl.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-          );
-        }
-      });
     } catch (_) {
-      if (mounted) {
-        final isArabic = ref.read(appPreferencesProvider).isArabic;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              isArabic ? 'تعذر إرسال الرسالة، حاول مجدداً' : 'Failed to send message',
-            ),
+      // Offline / transient network error -> queue message locally so it auto-sends once online!
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      final localId = _uuid.v4();
+      await repo.enqueueOfflineMessage(
+        PendingOutboxMessage(
+          localId: localId,
+          roomId: widget.roomId,
+          body: text,
+          createdAt: nowIso,
+          referencedProjectId: refUpd == null ? refProj?.id : null,
+          referencedUpdateId: refUpd?.id,
+          replyToId: reply?.id,
+          imageFilePath: imgPath,
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _messages.add(
+          ChatMessageModel(
+            id: -localId.hashCode.abs(),
+            roomId: widget.roomId,
+            senderId: me?.id ?? 0,
+            senderUsername: me?.username ?? '',
+            senderName: me?.displayName ?? '',
+            senderRole: me?.role ?? '',
+            body: text,
+            imageUrl: '',
+            referencedProject: refProj,
+            referencedUpdate: refUpd,
+            replyTo: reply == null
+                ? null
+                : ChatReplyPreview(
+                    id: reply.id,
+                    senderName: reply.senderName,
+                    body: reply.body,
+                  ),
+            createdAt: nowIso,
+            isPending: true,
           ),
         );
-      }
+        _draftCtrl.clear();
+        _replyTo = null;
+        _selectedProject = null;
+        _selectedUpdate = null;
+        _stagedImagePath = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic
+                ? 'تم حفظ الرسالة وستُرسل تلقائياً فور عودة الاتصال'
+                : 'Message queued — will send automatically when back online',
+          ),
+        ),
+      );
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) {
+        setState(() => _sending = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scrollCtrl.hasClients) {
+            _scrollCtrl.animateTo(
+              _scrollCtrl.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
     }
   }
 
@@ -1279,8 +1685,8 @@ class _ChatThreadPaneState extends ConsumerState<ChatThreadPane> {
                                   ? 'ابدأ المحادثة الآن'
                                   : 'Start chatting',
                               subtitle: isArabic
-                                  ? 'تقدر تمنشن أي زميل بـ @ أو تربط تحديث مشروع بـ # عشان الكل يشوفه فوراً.'
-                                  : 'Mention colleagues with @ or tag a project/field update with #.',
+                                  ? 'اكتب رسالة لأي عضو (حتى لو أوفلاين)، أو منشن زميل بـ @، أو اربط تحديث مشروع بـ #.'
+                                  : 'Send a message anytime (even to offline teammates), @mention a colleague, or tag a project/update with #.',
                             ),
                           ),
                         ),
@@ -1368,7 +1774,7 @@ class _ChatThreadPaneState extends ConsumerState<ChatThreadPane> {
           child: SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -1484,8 +1890,8 @@ class _WhatsAppBubble extends StatelessWidget {
     final dt = DateTime.tryParse(message.createdAt)?.toLocal();
     final timeStr = dt != null ? DateFormat('HH:mm').format(dt) : '';
 
-    final refPid = message.referencedUpdate?.projectId ??
-        message.referencedProject?.id;
+    final refPid =
+        message.referencedUpdate?.projectId ?? message.referencedProject?.id;
 
     return Align(
       alignment: isMine
@@ -1500,18 +1906,14 @@ class _WhatsAppBubble extends StatelessWidget {
           ),
           padding: const EdgeInsets.fromLTRB(13, 9, 13, 7),
           decoration: BoxDecoration(
-            color: isMine
-                ? AppColors.primaryBlue
-                : AppColors.surface(isDark),
+            color: isMine ? AppColors.primaryBlue : AppColors.surface(isDark),
             borderRadius: BorderRadiusDirectional.only(
               topStart: const Radius.circular(16),
               topEnd: const Radius.circular(16),
               bottomStart: Radius.circular(isMine ? 16 : 4),
               bottomEnd: Radius.circular(isMine ? 4 : 16),
             ),
-            border: isMine
-                ? null
-                : Border.all(color: AppColors.border(isDark)),
+            border: isMine ? null : Border.all(color: AppColors.border(isDark)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1557,9 +1959,7 @@ class _WhatsAppBubble extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
-                          color: isMine
-                              ? Colors.white
-                              : AppColors.primaryBlue,
+                          color: isMine ? Colors.white : AppColors.primaryBlue,
                         ),
                       ),
                       Text(
@@ -1609,9 +2009,8 @@ class _WhatsAppBubble extends StatelessWidget {
                             Icon(
                               Icons.link_rounded,
                               size: 14,
-                              color: isMine
-                                  ? Colors.white
-                                  : AppColors.primaryBlue,
+                              color:
+                                  isMine ? Colors.white : AppColors.primaryBlue,
                             ),
                             const SizedBox(width: 5),
                             Expanded(
@@ -1674,9 +2073,8 @@ class _WhatsAppBubble extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13.5,
                     height: 1.45,
-                    color: isMine
-                        ? Colors.white
-                        : AppColors.textPrimary(isDark),
+                    color:
+                        isMine ? Colors.white : AppColors.textPrimary(isDark),
                   ),
                 ),
               const SizedBox(height: 4),
@@ -1706,10 +2104,14 @@ class _WhatsAppBubble extends StatelessWidget {
                   ),
                   if (isMine) ...[
                     const SizedBox(width: 4),
-                    const Icon(
-                      Icons.done_all_rounded,
+                    Icon(
+                      message.isPending
+                          ? Icons.schedule_rounded
+                          : Icons.done_all_rounded,
                       size: 14,
-                      color: Color(0xFFBAE6FD),
+                      color: message.isPending
+                          ? const Color(0xFFFDE68A)
+                          : const Color(0xFFBAE6FD),
                     ),
                   ],
                 ],
@@ -1814,7 +2216,8 @@ class _AttachmentChip extends StatelessWidget {
 }
 
 String _initials(String name) {
-  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  final parts =
+      name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
   if (parts.isEmpty) return 'U';
   if (parts.length == 1) {
     return parts.first.length >= 2
