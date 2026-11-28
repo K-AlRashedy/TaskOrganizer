@@ -179,6 +179,21 @@
         </a>
 
         <a
+          href="{% url 'web-chat' %}"
+          class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'chat' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
+        >
+          {% if active_nav == 'chat' %}<span class="absolute start-0 top-2 bottom-2 w-1 rounded-e-full bg-blue-500"></span>{% endif %}
+          <i data-lucide="message-circle" class="w-[18px] h-[18px] shrink-0 {% if active_nav == 'chat' %}text-blue-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}"></i>
+          <span x-show="!sidebarCollapsed" class="truncate flex-1">{% if is_rtl %}المحادثات{% else %}Team Chat{% endif %}</span>
+          <span
+            x-cloak
+            x-show="chatUnreadCount > 0"
+            x-text="chatUnreadCount > 99 ? '99+' : chatUnreadCount"
+            class="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold tabular-nums"
+          ></span>
+        </a>
+
+        <a
           href="{% url 'web-attendance' %}"
           class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'attendance' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
         >
@@ -354,14 +369,45 @@
                   <span class="text-sm font-bold text-slate-900 dark:text-white">{% if is_rtl %}الإشعارات المباشرة{% else %}Live Notifications{% endif %}</span>
                   <span x-show="unreadCount > 0" x-text="unreadCount" class="px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[10px] font-bold tabular-nums"></span>
                 </div>
-                <button
-                  type="button"
-                  x-show="unreadCount > 0"
-                  @click="markAllRead()"
-                  class="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                >
-                  {% if is_rtl %}تحديد الكل كمقروء{% else %}Mark all read{% endif %}
-                </button>
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    @click="notifSettingsOpen = !notifSettingsOpen"
+                    class="h-7 w-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                    title="{% if is_rtl %}إعدادات كتم الإشعارات{% else %}Mute Settings{% endif %}"
+                  >
+                    <i data-lucide="volume-x" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button
+                    type="button"
+                    x-show="unreadCount > 0"
+                    @click="markAllRead()"
+                    class="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                  >
+                    {% if is_rtl %}تحديد الكل كمقروء{% else %}Mark all read{% endif %}
+                  </button>
+                </div>
+              </div>
+
+              <!-- Quick Mute Preferences Drawer inside Bell -->
+              <div x-cloak x-show="notifSettingsOpen" class="px-4 py-3 bg-slate-50 dark:bg-[#090D16] border-b border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
+                <div class="font-bold text-slate-700 dark:text-slate-200">{% if is_rtl %}إعدادات كتم الإشعارات (Mute){% else %}Notification Mute Settings{% endif %}</div>
+                <label class="flex items-center justify-between gap-2 cursor-pointer">
+                  <span class="text-slate-600 dark:text-slate-300">{% if is_rtl %}كتم كل إشعارات الشات{% else %}Mute all chat alerts{% endif %}</span>
+                  <input type="checkbox" :checked="mutePrefs.mute_all_chat" @change="toggleMutePref('mute_all_chat', $event.target.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                </label>
+                <label class="flex items-center justify-between gap-2 cursor-pointer">
+                  <span class="text-slate-600 dark:text-slate-300">{% if is_rtl %}كتم إشعارات جروب الفريق{% else %}Mute group chat alerts{% endif %}</span>
+                  <input type="checkbox" :checked="mutePrefs.mute_group_chat" @change="toggleMutePref('mute_group_chat', $event.target.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                </label>
+                <label class="flex items-center justify-between gap-2 cursor-pointer">
+                  <span class="text-slate-600 dark:text-slate-300">{% if is_rtl %}كتم إشعارات الرسائل الخاصة{% else %}Mute private DM alerts{% endif %}</span>
+                  <input type="checkbox" :checked="mutePrefs.mute_direct_chat" @change="toggleMutePref('mute_direct_chat', $event.target.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                </label>
+                <label class="flex items-center justify-between gap-2 cursor-pointer">
+                  <span class="text-slate-600 dark:text-slate-300">{% if is_rtl %}كتم تحديثات المشاريع والنظام{% else %}Mute system & project alerts{% endif %}</span>
+                  <input type="checkbox" :checked="mutePrefs.mute_system_alerts" @change="toggleMutePref('mute_system_alerts', $event.target.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                </label>
               </div>
 
               <!-- Optional 1-click Browser Desktop Notification Permission Prompt -->
@@ -733,8 +779,11 @@
         uiLang: '{{ ui_lang|default:"ar" }}',
         isAuthenticated: {% if request.user.is_authenticated %}true{% else %}false{% endif %},
         notifOpen: false,
+        notifSettingsOpen: false,
         notifications: [],
         unreadCount: 0,
+        chatUnreadCount: 0,
+        mutePrefs: { mute_all_chat: false, mute_group_chat: false, mute_direct_chat: false, mute_system_alerts: false },
         latestNotifId: 0,
         notifPerm: (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'),
         notifPollHandle: null,
@@ -760,9 +809,34 @@
             const data = await res.json();
             this.notifications = data.results || [];
             this.unreadCount = data.unread_count || 0;
+            if (data.mute_preferences) this.mutePrefs = data.mute_preferences;
             this.latestNotifId = data.latest_id || 0;
             if (!localStorage.getItem('notifLastToastedId')) {
               localStorage.setItem('notifLastToastedId', String(this.latestNotifId));
+            }
+            this.refreshChatUnread();
+          } catch (_) {}
+        },
+        async refreshChatUnread() {
+          try {
+            const res = await fetch('{% url "web-chat-rooms" %}', { credentials: 'same-origin' });
+            if (!res.ok) return;
+            const data = await res.json();
+            this.chatUnreadCount = data.total_unread || 0;
+            if (data.mute_preferences) this.mutePrefs = data.mute_preferences;
+          } catch (_) {}
+        },
+        async toggleMutePref(key, value) {
+          this.mutePrefs[key] = !!value;
+          try {
+            const res = await fetch('{% url "web-notifications-preferences" %}', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+              body: JSON.stringify({ [key]: !!value }),
+              credentials: 'same-origin',
+            });
+            if (res.ok) {
+              this.mutePrefs = await res.json();
             }
           } catch (_) {}
         },
@@ -779,6 +853,7 @@
             }
             const fresh = data.results || [];
             if (fresh.length === 0) return;
+            this.refreshChatUnread();
 
             let lastToasted = parseInt(localStorage.getItem('notifLastToastedId') || '0', 10) || 0;
             let playedTone = false;

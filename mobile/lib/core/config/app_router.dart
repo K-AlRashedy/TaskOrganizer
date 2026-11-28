@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../features/attendance/attendance_screen.dart';
 import '../../features/auth/auth_provider.dart';
 import '../../features/auth/login_screen.dart';
+import '../../features/chat/chat_provider.dart';
+import '../../features/chat/chat_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
 import '../../features/projects/project_detail_screen.dart';
 import '../../features/projects/projects_list_screen.dart';
@@ -65,6 +67,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: '/chat',
+            builder: (context, state) {
+              final rid = int.tryParse(state.uri.queryParameters['room'] ?? '');
+              return ChatHubScreen(initialRoomId: rid);
+            },
+          ),
+          GoRoute(
             path: '/attendance',
             builder: (context, state) => const AttendanceScreen(),
           ),
@@ -77,6 +86,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const SettingsScreen(),
           ),
         ],
+      ),
+      GoRoute(
+        path: '/chat/:roomId',
+        builder: (context, state) {
+          final rid = int.tryParse(state.pathParameters['roomId'] ?? '') ?? 0;
+          return ChatThreadScreen(roomId: rid);
+        },
       ),
       GoRoute(
         path: '/projects/:id',
@@ -109,9 +125,10 @@ class _MainShellScaffold extends ConsumerWidget {
 
   int _selectedIndex() {
     if (location.startsWith('/projects')) return 1;
-    if (location.startsWith('/attendance')) return 2;
-    if (location.startsWith('/reports')) return 3;
-    if (location.startsWith('/settings')) return 4;
+    if (location.startsWith('/chat')) return 2;
+    if (location.startsWith('/attendance')) return 3;
+    if (location.startsWith('/reports')) return 4;
+    if (location.startsWith('/settings')) return 5;
     return 0;
   }
 
@@ -124,12 +141,15 @@ class _MainShellScaffold extends ConsumerWidget {
         context.go('/projects');
         break;
       case 2:
-        context.go('/attendance');
+        context.go('/chat');
         break;
       case 3:
-        context.go('/reports');
+        context.go('/attendance');
         break;
       case 4:
+        context.go('/reports');
+        break;
+      case 5:
         context.go('/settings');
         break;
     }
@@ -139,6 +159,9 @@ class _MainShellScaffold extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final user = ref.watch(authProvider).user;
+    final chatUnread = ref.watch(chatTotalUnreadProvider);
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final chatLabel = isArabic ? 'المحادثات' : 'Chat';
     final idx = _selectedIndex();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isTabletOrWider = AppBreakpoints.isTabletOrWider(context);
@@ -152,30 +175,42 @@ class _MainShellScaffold extends ConsumerWidget {
           label: l10n.navDashboard,
           icon: Icons.space_dashboard_outlined,
           activeIcon: Icons.space_dashboard_rounded,
+          badge: 0,
         ),
         (
           index: 1,
           label: l10n.navProjects,
           icon: Icons.folder_outlined,
           activeIcon: Icons.folder_rounded,
+          badge: 0,
         ),
         (
           index: 2,
-          label: l10n.navAttendance,
-          icon: Icons.fact_check_outlined,
-          activeIcon: Icons.fact_check_rounded,
+          label: chatLabel,
+          icon: Icons.chat_bubble_outline_rounded,
+          activeIcon: Icons.chat_bubble_rounded,
+          badge: chatUnread,
         ),
         (
           index: 3,
-          label: l10n.navReports,
-          icon: Icons.assessment_outlined,
-          activeIcon: Icons.assessment_rounded,
+          label: l10n.navAttendance,
+          icon: Icons.fact_check_outlined,
+          activeIcon: Icons.fact_check_rounded,
+          badge: 0,
         ),
         (
           index: 4,
+          label: l10n.navReports,
+          icon: Icons.assessment_outlined,
+          activeIcon: Icons.assessment_rounded,
+          badge: 0,
+        ),
+        (
+          index: 5,
           label: l10n.navSettings,
           icon: Icons.settings_outlined,
           activeIcon: Icons.settings_rounded,
+          badge: 0,
         ),
       ];
 
@@ -381,7 +416,30 @@ class _MainShellScaffold extends ConsumerWidget {
                                               ),
                                             ),
                                           ),
-                                          if (active)
+                                          if (item.badge > 0)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 7,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.success,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                item.badge > 99
+                                                    ? '99+'
+                                                    : '${item.badge}',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            )
+                                          else if (active)
                                             Container(
                                               width: 6,
                                               height: 6,
@@ -478,9 +536,9 @@ class _MainShellScaffold extends ConsumerWidget {
       );
     }
 
-    // PHONE SHELL (< 700dp): Crisp 4-Tab Bottom NavigationBar + Glowing FAB
+    // PHONE SHELL (< 700dp): Crisp 5-Tab Bottom NavigationBar (incl. Chat) + Glowing FAB
     final showLogFab = (user?.canLogUpdates ?? false) && (idx == 0 || idx == 1);
-    final bottomNavIdx = idx > 3 ? 0 : idx;
+    final bottomNavIdx = idx > 4 ? 0 : idx;
 
     return Scaffold(
       body: child,
@@ -510,7 +568,7 @@ class _MainShellScaffold extends ConsumerWidget {
               ),
             )
           : null,
-      bottomNavigationBar: idx == 4
+      bottomNavigationBar: idx == 5
           ? null
           : Container(
               decoration: BoxDecoration(
@@ -535,6 +593,21 @@ class _MainShellScaffold extends ConsumerWidget {
                     icon: const Icon(Icons.folder_outlined),
                     selectedIcon: const Icon(Icons.folder_rounded),
                     label: l10n.navProjects,
+                  ),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: chatUnread > 0,
+                      backgroundColor: AppColors.success,
+                      label: Text(chatUnread > 99 ? '99+' : '$chatUnread'),
+                      child: const Icon(Icons.chat_bubble_outline_rounded),
+                    ),
+                    selectedIcon: Badge(
+                      isLabelVisible: chatUnread > 0,
+                      backgroundColor: AppColors.success,
+                      label: Text(chatUnread > 99 ? '99+' : '$chatUnread'),
+                      child: const Icon(Icons.chat_bubble_rounded),
+                    ),
+                    label: chatLabel,
                   ),
                   NavigationDestination(
                     icon: const Icon(Icons.fact_check_outlined),

@@ -94,6 +94,7 @@ INSTALLED_APPS = [
     "apps.projects",
     "apps.attendance",
     "apps.notifications",
+    "apps.chat",
     "apps.reports",
     "apps.webapp",
 ]

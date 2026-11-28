@@ -17,6 +17,7 @@ import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
 import '../auth/qr_scanner_screen.dart';
+import '../chat/chat_provider.dart';
 import '../reports/reports_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -198,6 +199,97 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final muted = AppColors.textSecondary(isDark);
 
     final isWideContent = AppBreakpoints.useTwoColumnContent(context);
+    final isArabic = prefs.isArabic;
+    final mutePrefs = ref.watch(chatRoomsStateProvider).mutePrefs;
+    final chatNotifier = ref.read(chatRoomsStateProvider.notifier);
+
+    final muteSettingsWidget = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: isArabic
+              ? 'إعدادات كتم الإشعارات (Mute)'
+              : 'Notification Mute Settings',
+        ),
+        const SizedBox(height: 10),
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              SwitchListTile(
+                value: mutePrefs.muteAllChat,
+                onChanged: (v) =>
+                    chatNotifier.updateMutePref('mute_all_chat', v),
+                activeThumbColor: AppColors.primaryBlue,
+                title: Text(
+                  isArabic
+                      ? 'كتم جميع إشعارات الشات'
+                      : 'Mute all chat notifications',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  isArabic
+                      ? 'إيقاف تنبيهات الجروب والرسائل الخاصة'
+                      : 'Silence group & direct messages',
+                  style: TextStyle(fontSize: 11.5, color: muted),
+                ),
+              ),
+              Divider(height: 1, color: AppColors.border(isDark)),
+              SwitchListTile(
+                value: mutePrefs.muteGroupChat,
+                onChanged: (v) =>
+                    chatNotifier.updateMutePref('mute_group_chat', v),
+                activeThumbColor: AppColors.primaryBlue,
+                title: Text(
+                  isArabic
+                      ? 'كتم إشعارات جروب الفريق'
+                      : 'Mute team group chat',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Divider(height: 1, color: AppColors.border(isDark)),
+              SwitchListTile(
+                value: mutePrefs.muteDirectChat,
+                onChanged: (v) =>
+                    chatNotifier.updateMutePref('mute_direct_chat', v),
+                activeThumbColor: AppColors.primaryBlue,
+                title: Text(
+                  isArabic
+                      ? 'كتم إشعارات الرسائل الخاصة'
+                      : 'Mute private DMs',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Divider(height: 1, color: AppColors.border(isDark)),
+              SwitchListTile(
+                value: mutePrefs.muteSystemAlerts,
+                onChanged: (v) =>
+                    chatNotifier.updateMutePref('mute_system_alerts', v),
+                activeThumbColor: AppColors.primaryBlue,
+                title: Text(
+                  isArabic
+                      ? 'كتم إشعارات المشاريع والنظام'
+                      : 'Mute system & project alerts',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
 
     final profileWidget = user == null
         ? null
@@ -738,6 +830,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ],
                             appearanceWidget,
                             const SizedBox(height: 20),
+                            muteSettingsWidget,
+                            const SizedBox(height: 20),
                             accountWidget,
                           ],
                         ),
@@ -764,6 +858,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const SizedBox(height: 20),
                       ],
                       appearanceWidget,
+                      const SizedBox(height: 20),
+                      muteSettingsWidget,
                       const SizedBox(height: 20),
                       networkWidget,
                       const SizedBox(height: 20),

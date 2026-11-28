@@ -23,9 +23,18 @@ from apps.attendance.views import (
     AttendanceMonthlyReportView,
     DailyAttendanceView,
 )
+from apps.chat.views import (
+    ChatDirectStartView,
+    ChatReferenceOptionsView,
+    ChatRoomMarkReadView,
+    ChatRoomMessagesView,
+    ChatRoomMuteView,
+    ChatRoomsListView,
+)
 from apps.notifications.views import (
     NotificationListPollView,
     NotificationMarkReadView,
+    NotificationPreferencesView,
 )
 from apps.projects.views import (
     DashboardSummaryView,
@@ -99,12 +108,40 @@ api_v1_patterns = [
         DailySummarySendTelegramView.as_view(),
         name="reports-daily-summary-telegram",
     ),
-    # Real-Time System Notifications (Mobile & Tablet Live Polling)
+    # Real-Time System Notifications & Mute Settings
     path("notifications/", NotificationListPollView.as_view(), name="api-notifications"),
     path(
         "notifications/mark-read/",
         NotificationMarkReadView.as_view(),
         name="api-notifications-mark-read",
+    ),
+    path(
+        "notifications/preferences/",
+        NotificationPreferencesView.as_view(),
+        name="api-notifications-preferences",
+    ),
+    # WhatsApp-Style Team Group & Private 1-on-1 Chat
+    path("chat/rooms/", ChatRoomsListView.as_view(), name="api-chat-rooms"),
+    path("chat/direct/", ChatDirectStartView.as_view(), name="api-chat-direct"),
+    path(
+        "chat/rooms/<int:room_id>/messages/",
+        ChatRoomMessagesView.as_view(),
+        name="api-chat-messages",
+    ),
+    path(
+        "chat/rooms/<int:room_id>/read/",
+        ChatRoomMarkReadView.as_view(),
+        name="api-chat-read",
+    ),
+    path(
+        "chat/rooms/<int:room_id>/mute/",
+        ChatRoomMuteView.as_view(),
+        name="api-chat-mute",
+    ),
+    path(
+        "chat/reference-options/",
+        ChatReferenceOptionsView.as_view(),
+        name="api-chat-reference-options",
     ),
     # Router ViewSets (/users/, /projects/, /tasks/, /updates/)
     path("", include(router.urls)),

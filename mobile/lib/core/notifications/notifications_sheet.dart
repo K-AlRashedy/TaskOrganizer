@@ -25,6 +25,7 @@ class _NotificationsSheetBody extends ConsumerWidget {
   const _NotificationsSheetBody();
 
   IconData _iconForEvent(String eventType) {
+    if (eventType.startsWith('CHAT_')) return Icons.chat_rounded;
     if (eventType.contains('DELETED')) return Icons.delete_outline_rounded;
     if (eventType.startsWith('PROJECT_')) return Icons.folder_rounded;
     if (eventType.startsWith('TASK_')) return Icons.task_alt_rounded;
@@ -36,6 +37,8 @@ class _NotificationsSheetBody extends ConsumerWidget {
   }
 
   Color _colorForEvent(String eventType) {
+    if (eventType == 'CHAT_GROUP') return AppColors.success;
+    if (eventType == 'CHAT_DIRECT') return AppColors.indigo;
     if (eventType.contains('DELETED')) return AppColors.danger;
     if (eventType == 'ATTENDANCE_SAVED') return AppColors.success;
     if (eventType.startsWith('UPDATE_')) return AppColors.warning;
@@ -155,7 +158,8 @@ class _NotificationsSheetBody extends ConsumerWidget {
                                     .markAllRead();
                                 Navigator.of(context).pop();
                                 final route = item.flutterRoute;
-                                if (route.startsWith('/projects/')) {
+                                if (route.startsWith('/projects/') ||
+                                    route.startsWith('/chat/')) {
                                   context.push(route);
                                 } else {
                                   context.go(route);

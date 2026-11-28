@@ -1,0 +1,654 @@
+{% extends "base.html" %}
+{% load static webapp_tags %}
+
+{% block title %}{% if is_rtl %}المحادثات{% else %}Team Chat{% endif %}{% endblock %}
+{% block topbar_breadcrumb %}{% if is_rtl %}المحادثات الفورية{% else %}Team & Private Chat{% endif %}{% endblock %}
+
+{% block content %}
+<div
+  x-data="chatWorkspace({ initialRoomId: {{ initial_room_id }}, currentUserId: {{ current_user_id }}, isRtl: {% if is_rtl %}true{% else %}false{% endif %}, csrf: '{{ csrf_token }}' })"
+  x-init="init()"
+  class="h-[calc(100vh-7.25rem)] min-h-[540px] rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden flex"
+>
+  <!-- Start Pane: WhatsApp-style Rooms List -->
+  <aside
+    :class="mobileView === 'thread' ? 'hidden md:flex' : 'flex'"
+    class="w-full md:w-80 lg:w-[340px] shrink-0 flex-col border-e border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111827]"
+  >
+    <!-- Header + New DM + Mute Settings -->
+    <div class="p-3.5 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="h-8 w-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center">
+            <i data-lucide="message-circle" class="w-4 h-4"></i>
+          </span>
+          <h1 class="text-sm font-extrabold text-slate-900 dark:text-white">
+            {% if is_rtl %}المحادثات{% else %}Chats{% endif %}
+          </h1>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            @click="muteModalOpen = true"
+            class="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-600 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition"
+            title="{% if is_rtl %}إعدادات كتم الصوت{% else %}Mute Settings{% endif %}"
+          >
+            <i data-lucide="bell-off" class="w-4 h-4"></i>
+          </button>
+          <button
+            type="button"
+            @click="newDmOpen = true"
+            class="h-8 px-2.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1 shadow-xs transition"
+          >
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>{% if is_rtl %}رسالة خاصة{% else %}New DM{% endif %}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Search Input -->
+      <div class="relative">
+        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2"></i>
+        <input
+          type="search"
+          x-model="searchQuery"
+          placeholder="{% if is_rtl %}ابحث في المحادثات...{% else %}Search conversations...{% endif %}"
+          class="w-full h-9 ps-8 pe-3 rounded-xl bg-slate-100/80 dark:bg-[#090D16] border border-slate-200/70 dark:border-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+        >
+      </div>
+    </div>
+
+    <!-- Conversations List -->
+    <div class="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+      <template x-for="room in filteredRooms()" :key="room.id">
+        <button
+          type="button"
+          @click="selectRoom(room.id)"
+          class="w-full px-3.5 py-3 text-start flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+          :class="activeRoomId === room.id ? 'bg-blue-50/70 dark:bg-blue-500/10' : ''"
+        >
+          <!-- Avatar -->
+          <div
+            class="h-11 w-11 rounded-2xl shrink-0 inline-flex items-center justify-center font-extrabold text-sm text-white shadow-xs"
+            :class="room.room_type === 'GROUP' ? 'bg-gradient-to-br from-blue-600 to-cyan-500' : 'bg-gradient-to-br from-slate-700 to-slate-900 dark:from-blue-600 dark:to-indigo-600'"
+          >
+            <template x-if="room.room_type === 'GROUP'">
+              <i data-lucide="users" class="w-5 h-5"></i>
+            </template>
+            <template x-if="room.room_type !== 'GROUP'">
+              <span x-text="initials(isRtl ? room.title_ar : room.title_en)"></span>
+            </template>
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-[13px] font-bold text-slate-900 dark:text-white truncate" x-text="isRtl ? room.title_ar : room.title_en"></span>
+                <span x-show="room.room_type === 'GROUP'" class="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 text-[9.5px] font-bold shrink-0">
+                  {% if is_rtl %}عام{% else %}All{% endif %}
+                </span>
+              </div>
+              <span class="text-[10.5px] text-slate-400 shrink-0 tabular-nums" x-text="fmtTime(room.last_message_at)"></span>
+            </div>
+            <div class="mt-1 flex items-center justify-between gap-2">
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+                <span x-show="room.room_type === 'GROUP' && room.last_message_sender" class="font-semibold text-slate-700 dark:text-slate-300" x-text="room.last_message_sender + ': '"></span>
+                <span x-text="room.last_message_preview || (isRtl ? 'ابدأ المحادثة الآن...' : 'Start chatting...')"></span>
+              </p>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <i x-show="room.is_muted" data-lucide="volume-x" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span
+                  x-show="room.unread_count > 0"
+                  x-text="room.unread_count > 99 ? '99+' : room.unread_count"
+                  class="min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums"
+                ></span>
+              </div>
+            </div>
+          </div>
+        </button>
+      </template>
+    </div>
+  </aside>
+
+  <!-- End Pane: Live WhatsApp Chat Thread -->
+  <section
+    :class="mobileView === 'list' ? 'hidden md:flex' : 'flex'"
+    class="flex-1 flex-col min-w-0 bg-[#F1F5F9] dark:bg-[#0B1120] relative"
+  >
+    <!-- Active Chat Top Bar -->
+    <div class="h-16 px-4 bg-white dark:bg-[#111827] border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          @click="mobileView = 'list'"
+          class="md:hidden h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center text-slate-600 dark:text-slate-300"
+        >
+          <i data-lucide="arrow-left" class="w-4 h-4 rtl:rotate-180"></i>
+        </button>
+        <div
+          class="h-10 w-10 rounded-xl shrink-0 inline-flex items-center justify-center font-bold text-sm text-white"
+          :class="activeRoom && activeRoom.room_type === 'GROUP' ? 'bg-gradient-to-br from-blue-600 to-cyan-500' : 'bg-gradient-to-br from-slate-700 to-slate-900'"
+        >
+          <template x-if="activeRoom && activeRoom.room_type === 'GROUP'"><i data-lucide="users" class="w-5 h-5"></i></template>
+          <template x-if="activeRoom && activeRoom.room_type !== 'GROUP'"><span x-text="initials(isRtl ? activeRoom.title_ar : activeRoom.title_en)"></span></template>
+        </div>
+        <div class="min-w-0">
+          <div class="text-sm font-extrabold text-slate-900 dark:text-white truncate" x-text="activeRoom ? (isRtl ? activeRoom.title_ar : activeRoom.title_en) : '...'"></div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <template x-if="activeRoom && activeRoom.room_type === 'GROUP'">
+              <span x-text="isRtl ? (activeRoom.members_count + ' عضو في الفريق • يمكنك منشن @زميل أو ربط تحديث مشروع') : (activeRoom.members_count + ' team members • @mention colleagues or tag updates')"></span>
+            </template>
+            <template x-if="activeRoom && activeRoom.room_type === 'DIRECT'">
+              <span x-text="activeRoom.other_user ? ('@' + activeRoom.other_user.username + (activeRoom.other_user.job_title ? ' • ' + activeRoom.other_user.job_title : '')) : ''"></span>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <!-- Per-Chat Mute Button -->
+      <div class="flex items-center gap-2 shrink-0" x-show="activeRoom">
+        <button
+          type="button"
+          @click="toggleRoomMute()"
+          class="h-9 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition"
+          :class="activeRoom && activeRoom.is_muted ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/30 text-amber-700 dark:text-amber-300' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50'"
+        >
+          <i :data-lucide="activeRoom && activeRoom.is_muted ? 'volume-x' : 'bell'" class="w-3.5 h-3.5"></i>
+          <span x-text="activeRoom && activeRoom.is_muted ? (isRtl ? 'مكتوم' : 'Muted') : (isRtl ? 'كتم المحادثة' : 'Mute')"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable WhatsApp Messages Area -->
+    <div id="chat-messages-scroll" class="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-3 bg-grid-slate">
+      <template x-if="messages.length === 0">
+        <div class="h-full flex flex-col items-center justify-center text-center py-16">
+          <div class="h-14 w-14 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-blue-600 inline-flex items-center justify-center mb-3 shadow-xs">
+            <i data-lucide="messages-square" class="w-6 h-6"></i>
+          </div>
+          <p class="text-sm font-bold text-slate-700 dark:text-slate-200">{% if is_rtl %}ابدأ المحادثة الآن{% else %}Start the conversation{% endif %}</p>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+            {% if is_rtl %}تقدر تكتب رسالة، تمنشن زميل بـ @، أو تربط تحديث/مشروع بـ # عشان الكل يشوفه ويوصله إشعار فوري.{% else %}Send a message, @mention a teammate, or tag a project/field update with # for instant team alerts.{% endif %}
+          </p>
+        </div>
+      </template>
+
+      <template x-for="m in messages" :key="m.id">
+        <div class="flex" :class="m.sender_id === currentUserId ? 'justify-end' : 'justify-start'">
+          <div
+            class="group max-w-[82%] sm:max-w-[68%] rounded-2xl px-3.5 py-2.5 shadow-xs border relative"
+            :class="m.sender_id === currentUserId
+              ? 'bg-[#2563EB] text-white border-blue-500 rounded-ee-md'
+              : 'bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 border-slate-200/80 dark:border-slate-800 rounded-es-md'"
+          >
+            <!-- Sender name inside Group Chat for incoming messages -->
+            <div x-show="activeRoom && activeRoom.room_type === 'GROUP' && m.sender_id !== currentUserId" class="text-[11px] font-extrabold text-blue-600 dark:text-sky-400 mb-1 flex items-center justify-between gap-3">
+              <span x-text="m.sender_name"></span>
+              <span class="font-mono text-[10px] opacity-65" x-text="'@' + m.sender_username"></span>
+            </div>
+
+            <!-- Quoted Reply Block -->
+            <template x-if="m.reply_to">
+              <div
+                class="mb-2 px-2.5 py-1.5 rounded-xl border-s-2 text-[11px]"
+                :class="m.sender_id === currentUserId ? 'bg-white/15 border-cyan-300 text-blue-50' : 'bg-slate-100 dark:bg-slate-800/80 border-blue-500 text-slate-600 dark:text-slate-300'"
+              >
+                <div class="font-bold" x-text="m.reply_to.sender_name"></div>
+                <div class="truncate opacity-85" x-text="m.reply_to.body"></div>
+              </div>
+            </template>
+
+            <!-- Referenced Field Update / Project Card -->
+            <template x-if="m.referenced_update || m.referenced_project">
+              <a
+                :href="'/projects/' + (m.referenced_update ? m.referenced_update.project_id : m.referenced_project.id) + '/'"
+                class="block mb-2 p-2.5 rounded-xl border transition"
+                :class="m.sender_id === currentUserId ? 'bg-white/15 border-white/25 hover:bg-white/20 text-white' : 'bg-blue-50/70 dark:bg-blue-500/10 border-blue-200/80 dark:border-blue-500/25 hover:bg-blue-50 text-slate-900 dark:text-white'"
+              >
+                <div class="flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wide opacity-90">
+                  <i data-lucide="link-2" class="w-3.5 h-3.5 shrink-0"></i>
+                  <span x-text="m.referenced_update ? ('[' + m.referenced_update.project_code + '] ' + (isRtl ? 'تحديث ميداني' : 'Field Update')) : ('[' + m.referenced_project.code + '] ' + m.referenced_project.title)"></span>
+                </div>
+                <div x-show="m.referenced_update" class="mt-1 text-[11.5px] leading-snug opacity-90 line-clamp-2" x-text="m.referenced_update ? (m.referenced_update.author_name + ': ' + m.referenced_update.description) : ''"></div>
+              </a>
+            </template>
+
+            <!-- Photo Attachment -->
+            <template x-if="m.image_url">
+              <img
+                :src="m.image_url"
+                @click="$dispatch('open-lightbox', { url: m.image_url, caption: m.body || m.sender_name })"
+                class="mb-2 max-h-64 rounded-xl object-cover cursor-zoom-in ring-1 ring-black/10"
+              >
+            </template>
+
+            <!-- Message Body -->
+            <p x-show="m.body" class="text-[13.5px] leading-relaxed whitespace-pre-wrap break-words" x-text="m.body"></p>
+
+            <!-- Footer: Reply Button + Timestamp -->
+            <div class="mt-1 flex items-center justify-end gap-2 text-[10px]" :class="m.sender_id === currentUserId ? 'text-blue-100/85' : 'text-slate-400'">
+              <button
+                type="button"
+                @click="replyTo = m"
+                class="opacity-0 group-hover:opacity-100 hover:underline transition font-semibold"
+              >{% if is_rtl %}رد{% else %}Reply{% endif %}</button>
+              <span class="tabular-nums" x-text="fmtTime(m.created_at)"></span>
+              <i x-show="m.sender_id === currentUserId" data-lucide="check-check" class="w-3.5 h-3.5 text-cyan-200"></i>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- Active Attachment / Reply Preview Strip -->
+    <div
+      x-cloak
+      x-show="replyTo || selectedUpdate || selectedProject || photoPreview"
+      class="px-4 py-2 bg-slate-50 dark:bg-[#0F172A] border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2 text-xs"
+    >
+      <template x-if="replyTo">
+        <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <span class="font-bold text-blue-600" x-text="(isRtl ? 'رد على ' : 'Replying to ') + replyTo.sender_name + ':'"></span>
+          <span class="max-w-[180px] truncate text-slate-600 dark:text-slate-300" x-text="replyTo.body"></span>
+          <button type="button" @click="replyTo = null" class="text-slate-400 hover:text-rose-500">✕</button>
+        </div>
+      </template>
+      <template x-if="selectedUpdate">
+        <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300">
+          <span class="font-bold" x-text="'#' + selectedUpdate.project_code"></span>
+          <span class="max-w-[200px] truncate" x-text="selectedUpdate.description"></span>
+          <button type="button" @click="selectedUpdate = null" class="hover:text-rose-500">✕</button>
+        </div>
+      </template>
+      <template x-if="!selectedUpdate && selectedProject">
+        <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-300">
+          <span class="font-bold" x-text="'[' + selectedProject.code + '] ' + selectedProject.title"></span>
+          <button type="button" @click="selectedProject = null" class="hover:text-rose-500">✕</button>
+        </div>
+      </template>
+      <template x-if="photoPreview">
+        <div class="flex items-center gap-2 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <img :src="photoPreview" class="h-7 w-7 rounded object-cover">
+          <button type="button" @click="clearPhoto()" class="text-slate-400 hover:text-rose-500">✕</button>
+        </div>
+      </template>
+    </div>
+
+    <!-- Bottom WhatsApp Composer Bar -->
+    <div class="p-3 bg-white dark:bg-[#111827] border-t border-slate-200/80 dark:border-slate-800 flex items-end gap-2 shrink-0 relative">
+      <!-- @ Mention Colleague Popover -->
+      <div x-cloak x-show="mentionPickerOpen" @click.outside="mentionPickerOpen = false" class="absolute bottom-16 start-3 w-72 max-h-64 overflow-y-auto rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 shadow-elevated p-2 z-30">
+        <div class="px-2 py-1 text-[11px] font-bold text-slate-400">{% if is_rtl %}منشن زميل (@){% else %}Mention teammate (@){% endif %}</div>
+        <template x-for="u in refOptions.users" :key="u.id">
+          <button type="button" @click="insertMention(u)" class="w-full px-2.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-start flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-800 dark:text-slate-200" x-text="u.display_name"></span>
+            <span class="font-mono text-blue-600 dark:text-blue-400" x-text="'@' + u.username"></span>
+          </button>
+        </template>
+      </div>
+
+      <!-- # Attach Project / Field Update Popover -->
+      <div x-cloak x-show="refPickerOpen" @click.outside="refPickerOpen = false" class="absolute bottom-16 start-12 w-80 sm:w-96 max-h-80 overflow-y-auto rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 shadow-elevated p-2.5 z-30 space-y-2">
+        <div class="text-[11px] font-extrabold text-amber-600 dark:text-amber-400 px-1.5">{% if is_rtl %}إشارة إلى تحديث ميداني حديث{% else %}Reference Recent Field Update{% endif %}</div>
+        <template x-for="u in refOptions.updates.slice(0, 10)" :key="'u' + u.id">
+          <button type="button" @click="pickUpdateRef(u)" class="w-full p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-start border border-transparent hover:border-slate-200 dark:hover:border-slate-700">
+            <div class="text-[11px] font-extrabold text-blue-600 dark:text-blue-400" x-text="'[' + u.project_code + '] ' + u.author_name"></div>
+            <div class="text-xs text-slate-700 dark:text-slate-300 line-clamp-1" x-text="u.description"></div>
+          </button>
+        </template>
+        <div class="pt-1 border-t border-slate-100 dark:border-slate-800 text-[11px] font-extrabold text-blue-600 dark:text-blue-400 px-1.5">{% if is_rtl %}أو إشارة إلى مشروع{% else %}Or Reference a Project{% endif %}</div>
+        <template x-for="p in refOptions.projects.slice(0, 10)" :key="'p' + p.id">
+          <button type="button" @click="pickProjectRef(p)" class="w-full p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-start flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-800 dark:text-slate-200 truncate" x-text="p.title"></span>
+            <span class="font-mono text-[10.5px] text-slate-400 shrink-0 ms-2" x-text="p.code"></span>
+          </button>
+        </template>
+      </div>
+
+      <button
+        type="button"
+        @click="mentionPickerOpen = !mentionPickerOpen; refPickerOpen = false"
+        class="h-10 w-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-blue-600 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center shrink-0 font-extrabold text-sm"
+        title="{% if is_rtl %}منشن زميل{% else %}Mention user{% endif %}"
+      >@</button>
+
+      <button
+        type="button"
+        @click="refPickerOpen = !refPickerOpen; mentionPickerOpen = false"
+        class="h-10 w-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-amber-600 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center shrink-0"
+        title="{% if is_rtl %}منشن تحديث أو مشروع{% else %}Tag update or project{% endif %}"
+      >
+        <i data-lucide="hash" class="w-4 h-4"></i>
+      </button>
+
+      <label class="h-10 w-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-emerald-600 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center shrink-0 cursor-pointer" title="{% if is_rtl %}إرفاق صورة{% else %}Attach photo{% endif %}">
+        <i data-lucide="image" class="w-4 h-4"></i>
+        <input id="chat-photo-input" type="file" accept="image/*" class="hidden" @change="onPickPhoto($event)">
+      </label>
+
+      <textarea
+        x-model="draft"
+        rows="1"
+        @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); sendMessage(); }"
+        placeholder="{% if is_rtl %}اكتب رسالتك... (Enter للإرسال){% else %}Type a message... (Enter to send){% endif %}"
+        class="flex-1 min-h-[40px] max-h-28 py-2.5 px-3.5 rounded-xl bg-slate-100/80 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 text-sm resize-none focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+      ></textarea>
+
+      <button
+        type="button"
+        :disabled="sending"
+        @click="sendMessage()"
+        class="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm shadow-blue-600/20 shrink-0 transition"
+      >
+        <i data-lucide="send" class="w-4 h-4"></i>
+        <span class="hidden sm:inline">{% if is_rtl %}إرسال{% else %}Send{% endif %}</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Modal: Start New Private DM -->
+  <div x-cloak x-show="newDmOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div @click="newDmOpen = false" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"></div>
+    <div class="relative w-full max-w-md rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-5 shadow-elevated">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-extrabold text-slate-900 dark:text-white">{% if is_rtl %}بدء محادثة خاصة{% else %}Start Private Chat{% endif %}</h3>
+        <button type="button" @click="newDmOpen = false" class="h-8 w-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center">✕</button>
+      </div>
+      <div class="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+        <template x-for="member in teamMembers" :key="member.id">
+          <button
+            type="button"
+            @click="startDirectChat(member.id)"
+            class="w-full py-2.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-xl flex items-center gap-3 text-start transition"
+          >
+            <span class="h-9 w-9 rounded-xl bg-blue-600 text-white text-xs font-bold inline-flex items-center justify-center shrink-0" x-text="initials(member.display_name)"></span>
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-bold text-slate-900 dark:text-white truncate" x-text="member.display_name"></div>
+              <div class="text-xs text-slate-500 truncate" x-text="'@' + member.username + (member.job_title ? ' • ' + member.job_title : '')"></div>
+            </div>
+            <i data-lucide="message-square-plus" class="w-4 h-4 text-blue-600 shrink-0"></i>
+          </button>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Global Notification & Chat Mute Settings -->
+  <div x-cloak x-show="muteModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div @click="muteModalOpen = false" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"></div>
+    <div class="relative w-full max-w-md rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-5 shadow-elevated space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900 dark:text-white">{% if is_rtl %}إعدادات كتم الإشعارات (Mute){% else %}Notification Mute Settings{% endif %}</h3>
+        <button type="button" @click="muteModalOpen = false" class="h-8 w-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center">✕</button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 cursor-pointer">
+          <span class="font-semibold">{% if is_rtl %}كتم جميع إشعارات الشات{% else %}Mute all chat notifications{% endif %}</span>
+          <input type="checkbox" :checked="mutePrefs.mute_all_chat" @change="updateMute('mute_all_chat', $event.target.checked)" class="h-4 w-4 rounded text-blue-600">
+        </label>
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 cursor-pointer">
+          <span class="font-semibold">{% if is_rtl %}كتم إشعارات جروب الفريق{% else %}Mute team group chat{% endif %}</span>
+          <input type="checkbox" :checked="mutePrefs.mute_group_chat" @change="updateMute('mute_group_chat', $event.target.checked)" class="h-4 w-4 rounded text-blue-600">
+        </label>
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 cursor-pointer">
+          <span class="font-semibold">{% if is_rtl %}كتم إشعارات الرسائل الخاصة{% else %}Mute private direct messages{% endif %}</span>
+          <input type="checkbox" :checked="mutePrefs.mute_direct_chat" @change="updateMute('mute_direct_chat', $event.target.checked)" class="h-4 w-4 rounded text-blue-600">
+        </label>
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 cursor-pointer">
+          <span class="font-semibold">{% if is_rtl %}كتم إشعارات تحديثات النظام{% else %}Mute system & project alerts{% endif %}</span>
+          <input type="checkbox" :checked="mutePrefs.mute_system_alerts" @change="updateMute('mute_system_alerts', $event.target.checked)" class="h-4 w-4 rounded text-blue-600">
+        </label>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function chatWorkspace(cfg) {
+  return {
+    isRtl: cfg.isRtl,
+    currentUserId: cfg.currentUserId,
+    csrf: cfg.csrf,
+    rooms: [],
+    teamMembers: [],
+    activeRoomId: cfg.initialRoomId,
+    activeRoom: null,
+    messages: [],
+    lastMsgId: 0,
+    searchQuery: '',
+    draft: '',
+    sending: false,
+    mobileView: 'thread',
+    newDmOpen: false,
+    muteModalOpen: false,
+    mentionPickerOpen: false,
+    refPickerOpen: false,
+    refOptions: { projects: [], updates: [], users: [] },
+    replyTo: null,
+    selectedProject: null,
+    selectedUpdate: null,
+    photoFile: null,
+    photoPreview: '',
+    mutePrefs: { mute_all_chat: false, mute_group_chat: false, mute_direct_chat: false, mute_system_alerts: false },
+
+    async init() {
+      await Promise.all([this.loadRooms(), this.loadReferences()]);
+      if (!this.activeRoomId && this.rooms.length) {
+        this.activeRoomId = this.rooms[0].id;
+      }
+      if (this.activeRoomId) {
+        await this.loadMessages(true);
+      }
+      setInterval(() => this.pollTick(), 4000);
+      this.$nextTick(() => refreshLucideIcons());
+    },
+
+    filteredRooms() {
+      const q = (this.searchQuery || '').trim().toLowerCase();
+      if (!q) return this.rooms;
+      return this.rooms.filter((r) =>
+        (r.title_ar || '').toLowerCase().includes(q) ||
+        (r.title_en || '').toLowerCase().includes(q) ||
+        (r.last_message_preview || '').toLowerCase().includes(q)
+      );
+    },
+
+    async loadRooms() {
+      try {
+        const res = await fetch('{% url "web-chat-rooms" %}', { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const data = await res.json();
+        this.rooms = data.rooms || [];
+        this.teamMembers = data.team_members || [];
+        if (data.mute_preferences) this.mutePrefs = data.mute_preferences;
+        const found = this.rooms.find((r) => r.id === this.activeRoomId);
+        if (found) this.activeRoom = found;
+        else if (this.rooms.length) {
+          this.activeRoomId = this.rooms[0].id;
+          this.activeRoom = this.rooms[0];
+        }
+        this.$nextTick(() => refreshLucideIcons());
+      } catch (_) {}
+    },
+
+    async loadReferences() {
+      try {
+        const res = await fetch('{% url "web-chat-references" %}', { credentials: 'same-origin' });
+        if (res.ok) this.refOptions = await res.json();
+      } catch (_) {}
+    },
+
+    async selectRoom(roomId) {
+      this.activeRoomId = roomId;
+      this.activeRoom = this.rooms.find((r) => r.id === roomId) || this.activeRoom;
+      this.mobileView = 'thread';
+      this.replyTo = null;
+      await this.loadMessages(true);
+      await this.loadRooms();
+    },
+
+    async loadMessages(full = false) {
+      if (!this.activeRoomId) return;
+      try {
+        const after = full ? 0 : this.lastMsgId;
+        const res = await fetch(`/chat/api/rooms/${this.activeRoomId}/messages/?after_id=${after}`, { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.room) this.activeRoom = data.room;
+        const incoming = data.messages || [];
+        if (full) {
+          this.messages = incoming;
+        } else if (incoming.length > 0) {
+          incoming.forEach((m) => {
+            if (!this.messages.some((x) => x.id === m.id)) this.messages.push(m);
+          });
+        }
+        if (this.messages.length) {
+          this.lastMsgId = this.messages[this.messages.length - 1].id;
+        }
+        if (full || incoming.length > 0) {
+          this.$nextTick(() => {
+            refreshLucideIcons();
+            const el = document.getElementById('chat-messages-scroll');
+            if (el) el.scrollTop = el.scrollHeight;
+          });
+        }
+      } catch (_) {}
+    },
+
+    async pollTick() {
+      await this.loadMessages(false);
+      await this.loadRooms();
+    },
+
+    async startDirectChat(userId) {
+      try {
+        const res = await fetch('{% url "web-chat-direct" %}', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrf },
+          body: JSON.stringify({ user_id: userId }),
+          credentials: 'same-origin',
+        });
+        if (!res.ok) return;
+        const room = await res.json();
+        this.newDmOpen = false;
+        await this.loadRooms();
+        await this.selectRoom(room.id);
+      } catch (_) {}
+    },
+
+    async sendMessage() {
+      if (this.sending || !this.activeRoomId) return;
+      const text = (this.draft || '').trim();
+      if (!text && !this.photoFile && !this.selectedUpdate && !this.selectedProject) return;
+
+      this.sending = true;
+      try {
+        const fd = new FormData();
+        fd.append('body', text);
+        if (this.selectedUpdate) fd.append('referenced_update', String(this.selectedUpdate.id));
+        else if (this.selectedProject) fd.append('referenced_project', String(this.selectedProject.id));
+        if (this.replyTo) fd.append('reply_to', String(this.replyTo.id));
+        if (this.photoFile) fd.append('image', this.photoFile);
+
+        const res = await fetch(`/chat/api/rooms/${this.activeRoomId}/messages/`, {
+          method: 'POST',
+          headers: { 'X-CSRFToken': this.csrf },
+          body: fd,
+          credentials: 'same-origin',
+        });
+        if (res.ok) {
+          const msg = await res.json();
+          if (!this.messages.some((x) => x.id === msg.id)) {
+            this.messages.push(msg);
+            this.lastMsgId = msg.id;
+          }
+          this.draft = '';
+          this.replyTo = null;
+          this.selectedUpdate = null;
+          this.selectedProject = null;
+          this.clearPhoto();
+          this.$nextTick(() => {
+            refreshLucideIcons();
+            const el = document.getElementById('chat-messages-scroll');
+            if (el) el.scrollTop = el.scrollHeight;
+          });
+          await this.loadRooms();
+        }
+      } finally {
+        this.sending = false;
+      }
+    },
+
+    async toggleRoomMute() {
+      if (!this.activeRoom) return;
+      const next = !this.activeRoom.is_muted;
+      try {
+        const res = await fetch(`/chat/api/rooms/${this.activeRoom.id}/mute/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrf },
+          body: JSON.stringify({ is_muted: next }),
+          credentials: 'same-origin',
+        });
+        if (res.ok) {
+          this.activeRoom.is_muted = next;
+          await this.loadRooms();
+        }
+      } catch (_) {}
+    },
+
+    async updateMute(key, val) {
+      this.mutePrefs[key] = !!val;
+      try {
+        const res = await fetch('{% url "web-notifications-preferences" %}', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrf },
+          body: JSON.stringify({ [key]: !!val }),
+          credentials: 'same-origin',
+        });
+        if (res.ok) this.mutePrefs = await res.json();
+      } catch (_) {}
+    },
+
+    insertMention(u) {
+      this.draft = (this.draft ? this.draft + ' ' : '') + '@' + u.username + ' ';
+      this.mentionPickerOpen = false;
+    },
+    pickUpdateRef(u) {
+      this.selectedUpdate = u;
+      this.selectedProject = null;
+      this.refPickerOpen = false;
+    },
+    pickProjectRef(p) {
+      this.selectedProject = p;
+      this.selectedUpdate = null;
+      this.refPickerOpen = false;
+    },
+    onPickPhoto(e) {
+      const f = (e.target.files || [])[0];
+      if (!f) return;
+      this.photoFile = f;
+      this.photoPreview = URL.createObjectURL(f);
+    },
+    clearPhoto() {
+      this.photoFile = null;
+      this.photoPreview = '';
+      const el = document.getElementById('chat-photo-input');
+      if (el) el.value = '';
+    },
+    initials(name) {
+      const parts = (name || 'U').trim().split(/\s+/);
+      return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : (parts[0].slice(0, 2)).toUpperCase();
+    },
+    fmtTime(iso) {
+      if (!iso) return '';
+      try {
+        return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      } catch (_) { return ''; }
+    },
+  };
+}
+</script>
+{% endblock %}

@@ -57,11 +57,35 @@ urlpatterns = [
     path("team/integrations/trello/sync-all/", views.trello_sync_all_view, name="web-trello-sync-all"),
     path("team/integrations/trello/import/", views.trello_import_cards_view, name="web-trello-import"),
     path("team/integrations/telegram/test/", views.telegram_test_view, name="web-telegram-test"),
-    # Real-Time Web Notifications (Bell Dropdown, Live Toasts, Browser Desktop Alerts)
+    # Real-Time Web Notifications & Mute Settings
     path("notifications/poll/", views.notifications_poll_view, name="web-notifications-poll"),
     path(
         "notifications/mark-read/",
         views.notifications_mark_read_view,
         name="web-notifications-mark-read",
+    ),
+    path(
+        "notifications/preferences/",
+        views.notifications_preferences_view,
+        name="web-notifications-preferences",
+    ),
+    # WhatsApp-Style Team Group & Private Chat
+    path("chat/", views.chat_page_view, name="web-chat"),
+    path("chat/api/rooms/", views.web_chat_rooms_view, name="web-chat-rooms"),
+    path("chat/api/direct/", views.web_chat_direct_start_view, name="web-chat-direct"),
+    path(
+        "chat/api/rooms/<int:room_id>/messages/",
+        views.web_chat_messages_view,
+        name="web-chat-messages",
+    ),
+    path(
+        "chat/api/rooms/<int:room_id>/mute/",
+        views.web_chat_mute_view,
+        name="web-chat-mute",
+    ),
+    path(
+        "chat/api/reference-options/",
+        views.web_chat_reference_options_view,
+        name="web-chat-references",
     ),
 ]

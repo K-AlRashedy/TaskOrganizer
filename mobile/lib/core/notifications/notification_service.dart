@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/auth_provider.dart';
+import '../../features/chat/chat_provider.dart';
 import '../../features/projects/projects_provider.dart';
 import '../config/app_preferences.dart';
 import '../config/app_router.dart';
@@ -20,6 +21,7 @@ class AppNotificationItem {
     required this.actorName,
     required this.projectId,
     required this.projectCode,
+    this.chatRoomId,
     required this.titleAr,
     required this.titleEn,
     required this.bodyAr,
@@ -34,6 +36,7 @@ class AppNotificationItem {
   final String actorName;
   final int? projectId;
   final String projectCode;
+  final int? chatRoomId;
   final String titleAr;
   final String titleEn;
   final String bodyAr;
@@ -49,7 +52,9 @@ class AppNotificationItem {
       isArabic ? (bodyAr.isNotEmpty ? bodyAr : bodyEn) : (bodyEn.isNotEmpty ? bodyEn : bodyAr);
 
   String get flutterRoute {
+    if (chatRoomId != null && chatRoomId! > 0) return '/chat/$chatRoomId';
     if (projectId != null && projectId! > 0) return '/projects/$projectId';
+    if (linkUrl.startsWith('/chat')) return '/chat';
     if (linkUrl.startsWith('/attendance')) return '/attendance';
     if (linkUrl.startsWith('/projects')) return '/projects';
     return '/';
@@ -61,6 +66,7 @@ class AppNotificationItem {
         actorName: actorName,
         projectId: projectId,
         projectCode: projectCode,
+        chatRoomId: chatRoomId,
         titleAr: titleAr,
         titleEn: titleEn,
         bodyAr: bodyAr,
@@ -77,6 +83,7 @@ class AppNotificationItem {
       actorName: json['actor_name']?.toString() ?? '',
       projectId: (json['project_id'] as num?)?.toInt(),
       projectCode: json['project_code']?.toString() ?? '',
+      chatRoomId: (json['chat_room_id'] as num?)?.toInt(),
       titleAr: json['title_ar']?.toString() ?? '',
       titleEn: json['title_en']?.toString() ?? '',
       bodyAr: json['body_ar']?.toString() ?? '',
@@ -175,7 +182,7 @@ class NotificationCenterNotifier extends StateNotifier<NotificationCenterState> 
   void _navigateToRoute(String route) {
     try {
       final router = _ref.read(appRouterProvider);
-      if (route.startsWith('/projects/')) {
+      if (route.startsWith('/projects/') || route.startsWith('/chat/')) {
         router.push(route);
       } else {
         router.go(route);
@@ -381,9 +388,10 @@ class NotificationCenterNotifier extends StateNotifier<NotificationCenterState> 
         latestId: latestId > state.latestId ? latestId : state.latestId,
       );
 
-      // Keep active dashboards/lists fresh when remote team updates arrive
+      // Keep active dashboards/lists/chat unread badges fresh when remote updates arrive
       _ref.invalidate(dashboardSummaryProvider);
       _ref.invalidate(projectsListProvider);
+      unawaited(_ref.read(chatRoomsStateProvider.notifier).refresh(silent: true));
     } catch (_) {
       // Transient offline / timeout ignored cleanly
     } finally {

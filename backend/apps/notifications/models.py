@@ -20,6 +20,8 @@ class SystemNotification(models.Model):
         COMMENT_CREATED = "COMMENT_CREATED", "Comment Created"
         ATTENDANCE_SAVED = "ATTENDANCE_SAVED", "Attendance Roster Saved"
         TEAM_UPDATED = "TEAM_UPDATED", "Team Updated"
+        CHAT_GROUP = "CHAT_GROUP", "Group Chat Message"
+        CHAT_DIRECT = "CHAT_DIRECT", "Private Direct Message"
         SYSTEM = "SYSTEM", "System"
 
     event_type = models.CharField(
@@ -35,9 +37,18 @@ class SystemNotification(models.Model):
         on_delete=models.SET_NULL,
         related_name="triggered_notifications",
     )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="direct_notifications",
+        help_text="Null = broadcast to all logged-in users; set = strictly private to this recipient.",
+    )
     actor_name = models.CharField(max_length=150, blank=True, default="")
     project_id_ref = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
     project_code = models.CharField(max_length=32, blank=True, default="")
+    chat_room_id_ref = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
     title_ar = models.CharField(max_length=200)
     title_en = models.CharField(max_length=200)
     body_ar = models.TextField(blank=True, default="")
@@ -57,7 +68,7 @@ class SystemNotification(models.Model):
 
 
 class UserNotificationState(models.Model):
-    """Tracks each user's read cursor across web and mobile sessions."""
+    """Tracks each user's read cursor and notification mute settings across web and mobile."""
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -65,6 +76,10 @@ class UserNotificationState(models.Model):
         related_name="notification_state",
     )
     last_read_id = models.BigIntegerField(default=0)
+    mute_all_chat = models.BooleanField(default=False)
+    mute_group_chat = models.BooleanField(default=False)
+    mute_direct_chat = models.BooleanField(default=False)
+    mute_system_alerts = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self) -> str:

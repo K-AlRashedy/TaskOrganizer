@@ -16,11 +16,24 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.accounts.models import User, WorkspaceSettings
 from apps.attendance.models import DailyAttendance
+from apps.chat.models import ChatMembership, ChatMessage, ChatRoom
+from apps.chat.services import (
+    create_chat_message,
+    ensure_team_group_room,
+    get_or_create_direct_room,
+    get_reference_options_payload,
+    list_rooms_payload,
+    mark_room_read,
+    serialize_message,
+    serialize_room_for_user,
+    user_can_access_room,
+)
 from apps.notifications.models import SystemNotification
 from apps.notifications.service import (
     emit_notification,
     get_notifications_payload,
     mark_notifications_read,
+    update_mute_preferences,
 )
 from apps.notifications.telegram import (
     notify_comment_created,
@@ -1294,6 +1307,180 @@ def notifications_mark_read_view(request):
             up_to_id = None
     payload = mark_notifications_read(request.user, up_to_id=up_to_id)
     return JsonResponse(payload)
+
+
+@login_required
+@require_POST
+def notifications_preferences_view(request):
+    """POST /notifications/preferences/ — Updates global mute preferences for the logged-in web user."""
+    if request.content_type and "application/json" in request.content_type:
+        try:
+            body = json.loads(request.body.decode("utf-8") or "{}")
+        except Exception:
+            body = {}
+    else:
+        body = request.POST
+    prefs = update_mute_preferences(request.user, body)
+    return JsonResponse(prefs)
+
+
+@login_required
+def chat_page_view(request):
+    """GET /chat/ — WhatsApp-style Team Group & Private DM Workspace."""
+    group_room = ensure_team_group_room(for_user=request.user)
+    initial_room_id = request.GET.get("room")
+    try:
+        selected_room_id = int(initial_room_id) if initial_room_id else group_room.pk
+    except (ValueError, TypeError):
+        selected_room_id = group_room.pk
+
+    return render(
+        request,
+        "webapp/chat.html",
+        {
+            "active_nav": "chat",
+            "initial_room_id": selected_room_id,
+            "current_user_id": request.user.pk,
+        },
+    )
+
+
+@login_required
+def web_chat_rooms_view(request):
+    return JsonResponse(list_rooms_payload(request.user, request=request))
+
+
+@login_required
+@require_POST
+def web_chat_direct_start_view(request):
+    raw_uid = request.POST.get("user_id")
+    if not raw_uid and request.content_type and "application/json" in request.content_type:
+        try:
+            raw_uid = json.loads(request.body.decode("utf-8") or "{}").get("user_id")
+        except Exception:
+            raw_uid = None
+    try:
+        uid = int(raw_uid)
+    except (ValueError, TypeError):
+        return JsonResponse({"detail": "Invalid user_id"}, status=400)
+    if uid == request.user.pk:
+        return JsonResponse({"detail": "Cannot message yourself"}, status=400)
+    target = get_object_or_404(User, pk=uid, is_active=True)
+    room = get_or_create_direct_room(request.user, target)
+    return JsonResponse(serialize_room_for_user(room, request.user, request=request))
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def web_chat_messages_view(request, room_id: int):
+    room = get_object_or_404(ChatRoom, pk=room_id)
+    if not user_can_access_room(request.user, room):
+        return HttpResponseForbidden("Forbidden")
+
+    if request.method == "GET":
+        try:
+            after_id = int(request.GET.get("after_id", 0) or 0)
+        except (ValueError, TypeError):
+            after_id = 0
+        qs = (
+            room.messages.select_related(
+                "sender",
+                "referenced_project",
+                "referenced_update",
+                "referenced_update__project",
+                "referenced_update__author",
+                "reply_to",
+                "reply_to__sender",
+            )
+            .prefetch_related("mentioned_users")
+        )
+        if after_id > 0:
+            msgs = list(qs.filter(id__gt=after_id).order_by("id")[:60])
+        else:
+            msgs = list(qs.order_by("-id")[:60])
+            msgs.reverse()
+        mark_room_read(room, request.user)
+        return JsonResponse(
+            {
+                "room": serialize_room_for_user(room, request.user, request=request),
+                "messages": [serialize_message(m, request=request) for m in msgs],
+            }
+        )
+
+    # POST send message
+    body = (request.POST.get("body") or "").strip()
+    image = request.FILES.get("image")
+    ref_project = None
+    raw_pid = request.POST.get("referenced_project")
+    if raw_pid and raw_pid.isdigit():
+        ref_project = Project.objects.filter(pk=int(raw_pid)).first()
+
+    ref_update = None
+    raw_uid = request.POST.get("referenced_update")
+    if raw_uid and raw_uid.isdigit():
+        ref_update = (
+            ProjectUpdate.objects.select_related("project", "author")
+            .filter(pk=int(raw_uid))
+            .first()
+        )
+
+    reply_to = None
+    raw_rid = request.POST.get("reply_to")
+    if raw_rid and raw_rid.isdigit():
+        reply_to = ChatMessage.objects.filter(pk=int(raw_rid), room=room).first()
+
+    if not body and image is None and ref_project is None and ref_update is None:
+        return JsonResponse({"detail": "Empty message"}, status=400)
+
+    msg = create_chat_message(
+        room=room,
+        sender=request.user,
+        body=body,
+        image=image,
+        referenced_project=ref_project,
+        referenced_update=ref_update,
+        reply_to=reply_to,
+    )
+    msg = (
+        ChatMessage.objects.select_related(
+            "sender",
+            "referenced_project",
+            "referenced_update",
+            "referenced_update__project",
+            "referenced_update__author",
+            "reply_to",
+            "reply_to__sender",
+        )
+        .prefetch_related("mentioned_users")
+        .get(pk=msg.pk)
+    )
+    return JsonResponse(serialize_message(msg, request=request), status=201)
+
+
+@login_required
+@require_POST
+def web_chat_mute_view(request, room_id: int):
+    room = get_object_or_404(ChatRoom, pk=room_id)
+    if not user_can_access_room(request.user, room):
+        return HttpResponseForbidden("Forbidden")
+    membership, _ = ChatMembership.objects.get_or_create(room=room, user=request.user)
+    raw = request.POST.get("is_muted")
+    if raw is None and request.content_type and "application/json" in request.content_type:
+        try:
+            raw = json.loads(request.body.decode("utf-8") or "{}").get("is_muted")
+        except Exception:
+            raw = None
+    if raw is None:
+        membership.is_muted = not membership.is_muted
+    else:
+        membership.is_muted = raw if isinstance(raw, bool) else str(raw).strip().lower() in {"1", "true", "yes", "on"}
+    membership.save(update_fields=["is_muted"])
+    return JsonResponse({"room_id": room.pk, "is_muted": membership.is_muted})
+
+
+@login_required
+def web_chat_reference_options_view(request):
+    return JsonResponse(get_reference_options_payload(request.user))
 
 
 @login_required

@@ -134,10 +134,13 @@ class NotificationPollService : Service() {
                 } else {
                     item.optString("body_en", item.optString("body_ar", ""))
                 }
+                val chatRoomId = if (item.isNull("chat_room_id")) -1 else item.optInt("chat_room_id", -1)
                 val projectId = if (item.isNull("project_id")) -1 else item.optInt("project_id", -1)
                 val linkUrl = item.optString("link_url", "")
                 val route = when {
+                    chatRoomId > 0 -> "/chat/$chatRoomId"
                     projectId > 0 -> "/projects/$projectId"
+                    linkUrl.startsWith("/chat") -> "/chat"
                     linkUrl.startsWith("/attendance") -> "/attendance"
                     else -> "/"
                 }
