@@ -13,18 +13,26 @@ urlpatterns = [
     path("projects/", views.projects_hub_view, name="web-projects"),
     path("projects/<int:project_id>/", views.project_detail_view, name="web-project-detail"),
     path("projects/<int:project_id>/edit/", views.project_edit_view, name="web-project-edit"),
+    path("projects/<int:project_id>/delete/", views.project_delete_view, name="web-project-delete"),
+    path(
+        "projects/<int:project_id>/sync-trello/",
+        views.project_sync_trello_view,
+        name="web-project-sync-trello",
+    ),
     path(
         "projects/<int:project_id>/tasks/create/",
         views.task_create_view,
         name="web-task-create",
     ),
     path("tasks/<int:task_id>/toggle/", views.task_toggle_view, name="web-task-toggle"),
+    path("tasks/<int:task_id>/delete/", views.task_delete_view, name="web-task-delete"),
     path(
         "updates/tasks-options/",
         views.project_tasks_options_view,
         name="web-project-tasks-options",
     ),
     path("updates/create/", views.update_create_view, name="web-update-create"),
+    path("updates/<int:update_id>/delete/", views.update_delete_view, name="web-update-delete"),
     path(
         "updates/<int:update_id>/comments/create/",
         views.comment_create_view,
@@ -38,5 +46,15 @@ urlpatterns = [
         views.reports_send_telegram_view,
         name="web-reports-telegram",
     ),
+    # Full Team CRUD, Workspace Settings & Integrations (Replaces Django Admin 100%)
     path("team/", views.team_settings_view, name="web-team"),
+    path("team/users/create/", views.team_user_create_view, name="web-user-create"),
+    path("team/users/<int:user_id>/edit/", views.team_user_edit_view, name="web-user-edit"),
+    path("team/users/<int:user_id>/delete/", views.team_user_delete_view, name="web-user-delete"),
+    path("team/settings/save/", views.workspace_settings_save_view, name="web-workspace-save"),
+    path("team/integrations/trello/save/", views.trello_settings_save_view, name="web-trello-save"),
+    path("team/integrations/trello/boards/", views.trello_fetch_boards_view, name="web-trello-boards"),
+    path("team/integrations/trello/sync-all/", views.trello_sync_all_view, name="web-trello-sync-all"),
+    path("team/integrations/trello/import/", views.trello_import_cards_view, name="web-trello-import"),
+    path("team/integrations/telegram/test/", views.telegram_test_view, name="web-telegram-test"),
 ]

@@ -63,7 +63,7 @@ class ConnectionStatusPill extends ConsumerWidget {
     final palette = AppColors.pillPalette(seedColor, isDark: isDark);
 
     return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 14),
+      padding: const EdgeInsetsDirectional.only(end: 12),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -84,16 +84,16 @@ class ConnectionStatusPill extends ConsumerWidget {
                   },
               child: Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+                    const EdgeInsets.symmetric(horizontal: 8.5, vertical: 4.5),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (syncState.isSyncing)
                       SizedBox(
-                        width: 9,
-                        height: 9,
+                        width: 8,
+                        height: 8,
                         child: CircularProgressIndicator(
-                          strokeWidth: 1.7,
+                          strokeWidth: 1.6,
                           color: palette.text,
                         ),
                       )
@@ -106,12 +106,12 @@ class ConnectionStatusPill extends ConsumerWidget {
                           shape: BoxShape.circle,
                         ),
                       ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Text(
                       label,
                       style: TextStyle(
                         color: palette.text,
-                        fontSize: 11.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         fontFeatures: AppTheme.tabularNums,
                       ),
@@ -122,13 +122,13 @@ class ConnectionStatusPill extends ConsumerWidget {
             ),
           ),
           if (showAvatar && user != null) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             InkWell(
               borderRadius: BorderRadius.circular(999),
               onTap: () => context.push('/settings'),
               child: AvatarCircle(
                 name: user.displayName,
-                size: 34,
+                size: 32,
                 solid: true,
               ),
             ),

@@ -101,6 +101,8 @@ class Project(models.Model):
     start_date = models.DateField(null=True, blank=True)
     target_date = models.DateField(null=True, blank=True, db_index=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    trello_card_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    trello_card_url = models.URLField(max_length=500, blank=True, default="")
 
     lead_engineer = models.ForeignKey(
         settings.AUTH_USER_MODEL,

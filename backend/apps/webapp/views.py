@@ -14,12 +14,18 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
-from apps.accounts.models import User
+from apps.accounts.models import User, WorkspaceSettings
 from apps.attendance.models import DailyAttendance
 from apps.notifications.telegram import (
     notify_comment_created,
     notify_project_update,
     send_telegram_message_sync,
+)
+from apps.notifications.trello import (
+    fetch_trello_boards_and_lists,
+    import_cards_from_trello,
+    sync_all_projects_to_trello,
+    sync_project_to_trello,
 )
 from apps.projects.models import (
     Project,
@@ -235,6 +241,9 @@ def projects_hub_view(request):
             )
             if member_ids:
                 proj.assigned_members.set(User.objects.filter(id__in=member_ids))
+            ws = WorkspaceSettings.get_solo()
+            if ws.is_trello_ready and ws.trello_auto_sync:
+                sync_project_to_trello(proj, ws=ws)
             messages.success(
                 request,
                 t["toast_project_created"].format(code=proj.code),
@@ -436,8 +445,38 @@ def project_edit_view(request, project_id: int):
     if was_manual and not project.manual_progress:
         recalculate_project_progress(project.pk)
 
+    ws = WorkspaceSettings.get_solo()
+    if ws.is_trello_ready and ws.trello_auto_sync:
+        sync_project_to_trello(project, ws=ws)
+
     messages.success(request, t["toast_project_updated"].format(code=project.code))
     return redirect(f"/projects/{project.pk}/?tab=overview")
+
+
+@login_required
+@require_POST
+def project_delete_view(request, project_id: int):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    project = get_object_or_404(Project, pk=project_id)
+    lang = get_ui_lang(request)
+    project.delete()
+    messages.success(request, UI_STRINGS[lang]["toast_project_deleted"])
+    return redirect("web-projects")
+
+
+@login_required
+@require_POST
+def project_sync_trello_view(request, project_id: int):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    project = get_object_or_404(Project, pk=project_id)
+    ok, msg = sync_project_to_trello(project)
+    if ok:
+        messages.success(request, msg)
+    else:
+        messages.warning(request, msg)
+    return redirect("web-project-detail", project_id=project.pk)
 
 
 @login_required
@@ -528,6 +567,34 @@ def task_toggle_view(request, task_id: int):
 
 
 @login_required
+@require_POST
+def task_delete_view(request, task_id: int):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    task = get_object_or_404(Task, pk=task_id)
+    project_id = task.project_id
+    lang = get_ui_lang(request)
+    t = UI_STRINGS[lang]
+    task.delete()
+    recalculate_project_progress(project_id)
+    project = _visible_projects_for_user(request.user).get(pk=project_id)
+    stage_groups = _group_project_tasks(project, request.user)
+    if request.headers.get("HX-Request") == "true":
+        resp = render(
+            request,
+            "webapp/partials/project_tasks_panel.html",
+            {
+                "project": project,
+                "stage_groups": stage_groups,
+                "oob_progress": True,
+            },
+        )
+        return _hx_toast_response(resp, t["toast_task_deleted"])
+    messages.success(request, t["toast_task_deleted"])
+    return redirect(f"/projects/{project_id}/?tab=tasks")
+
+
+@login_required
 def project_tasks_options_view(request):
     project_id = request.GET.get("project")
     lang = get_ui_lang(request)
@@ -604,6 +671,24 @@ def update_create_view(request):
 
     messages.success(request, t["toast_update_created"])
     return redirect(f"/projects/{project.pk}/?tab=timeline")
+
+
+@login_required
+@require_POST
+def update_delete_view(request, update_id: int):
+    upd = get_object_or_404(ProjectUpdate, pk=update_id)
+    can_del = (
+        request.user.is_admin_role
+        or request.user.is_engineer_role
+        or upd.author_id == request.user.pk
+    )
+    if not can_del:
+        return HttpResponseForbidden("Insufficient permissions.")
+    project_id = upd.project_id
+    upd.delete()
+    lang = get_ui_lang(request)
+    messages.success(request, UI_STRINGS[lang]["toast_update_deleted"])
+    return redirect(f"/projects/{project_id}/?tab=timeline")
 
 
 @login_required
@@ -900,7 +985,8 @@ def reports_send_telegram_view(request):
     report_lang = "en" if str(report_lang).lower().startswith("en") else "ar"
 
     summary = build_daily_summary(target_date=target_date, lang=report_lang)
-    group_chat_id = getattr(settings, "TELEGRAM_GROUP_CHAT_ID", "").strip()
+    ws = WorkspaceSettings.get_solo()
+    group_chat_id = ws.effective_telegram_chat_id
     sent, detail = send_telegram_message_sync(
         chat_id=group_chat_id,
         text=summary["formatted_text"],
@@ -917,14 +1003,235 @@ def reports_send_telegram_view(request):
 def team_settings_view(request):
     if not (request.user.is_admin_role or request.user.is_engineer_role):
         return HttpResponseForbidden("Insufficient permissions.")
-    members = list(
-        User.objects.filter(is_active=True).order_by("role", "first_name", "username")
-    )
+    tab = (request.GET.get("tab") or "members").strip().lower()
+    if tab not in {"members", "workspace", "integrations"}:
+        tab = "members"
+
+    members = list(User.objects.all().order_by("-is_active", "role", "first_name", "username"))
+    ws = WorkspaceSettings.get_solo()
+    trello_boards = request.session.get("trello_boards_cache", [])
+
     return render(
         request,
         "webapp/team_settings.html",
         {
             "active_nav": "team",
+            "tab": tab,
             "members": members,
+            "ws": ws,
+            "role_choices": User.Role.choices,
+            "language_choices": User.Language.choices,
+            "trello_boards": trello_boards,
+            "trello_boards_json": json.dumps(trello_boards),
         },
     )
+
+
+@login_required
+@require_POST
+def team_user_create_view(request):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    lang = get_ui_lang(request)
+    t = UI_STRINGS[lang]
+
+    username = (request.POST.get("username") or "").strip()
+    password = request.POST.get("password") or ""
+    if not username or not password:
+        messages.warning(request, "Username and password are required.")
+        return redirect("/team/?tab=members")
+
+    if User.objects.filter(username__iexact=username).exists():
+        messages.warning(request, f"Username @{username} already exists.")
+        return redirect("/team/?tab=members")
+
+    role = request.POST.get("role") or User.Role.TECHNICIAN
+    if role == User.Role.ADMIN and not request.user.is_admin_role:
+        role = User.Role.ENGINEER
+
+    User.objects.create_user(
+        username=username,
+        password=password,
+        first_name=(request.POST.get("first_name") or "").strip(),
+        last_name=(request.POST.get("last_name") or "").strip(),
+        role=role,
+        job_title=(request.POST.get("job_title") or "").strip(),
+        phone=(request.POST.get("phone") or "").strip(),
+        telegram_chat_id=(request.POST.get("telegram_chat_id") or "").strip(),
+        preferred_language=request.POST.get("preferred_language") or User.Language.AR,
+        is_active_field_member=request.POST.get("is_active_field_member") == "on",
+        is_staff=role in {User.Role.ADMIN, User.Role.ENGINEER},
+        is_superuser=role == User.Role.ADMIN,
+    )
+    messages.success(request, t["toast_user_created"].format(username=username))
+    return redirect("/team/?tab=members")
+
+
+@login_required
+@require_POST
+def team_user_edit_view(request, user_id: int):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    target = get_object_or_404(User, pk=user_id)
+    lang = get_ui_lang(request)
+    t = UI_STRINGS[lang]
+
+    target.first_name = (request.POST.get("first_name") or "").strip()
+    target.last_name = (request.POST.get("last_name") or "").strip()
+    target.job_title = (request.POST.get("job_title") or "").strip()
+    target.phone = (request.POST.get("phone") or "").strip()
+    target.telegram_chat_id = (request.POST.get("telegram_chat_id") or "").strip()
+    target.preferred_language = request.POST.get("preferred_language") or target.preferred_language
+    target.is_active_field_member = request.POST.get("is_active_field_member") == "on"
+
+    if target.pk != request.user.pk:
+        target.is_active = request.POST.get("is_active") == "on"
+        new_role = request.POST.get("role") or target.role
+        if new_role != User.Role.ADMIN or request.user.is_admin_role:
+            target.role = new_role
+            target.is_staff = new_role in {User.Role.ADMIN, User.Role.ENGINEER}
+            target.is_superuser = new_role == User.Role.ADMIN
+
+    new_password = (request.POST.get("password") or "").strip()
+    if new_password:
+        target.set_password(new_password)
+
+    target.save()
+    messages.success(request, t["toast_user_updated"].format(username=target.username))
+    return redirect("/team/?tab=members")
+
+
+@login_required
+@require_POST
+def team_user_delete_view(request, user_id: int):
+    if not request.user.is_admin_role:
+        return HttpResponseForbidden("Admin role required to delete users.")
+    target = get_object_or_404(User, pk=user_id)
+    if target.pk == request.user.pk:
+        messages.warning(request, "You cannot delete your own account.")
+        return redirect("/team/?tab=members")
+    target.delete()
+    lang = get_ui_lang(request)
+    messages.success(request, UI_STRINGS[lang]["toast_user_deleted"])
+    return redirect("/team/?tab=members")
+
+
+@login_required
+@require_POST
+def workspace_settings_save_view(request):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    ws = WorkspaceSettings.get_solo()
+    ws.factory_name = (request.POST.get("factory_name") or "").strip()
+    ws.lan_server_url = (request.POST.get("lan_server_url") or "").strip().rstrip("/")
+    ws.remote_server_url = (request.POST.get("remote_server_url") or "").strip().rstrip("/")
+    if "telegram_bot_token" in request.POST:
+        ws.telegram_bot_token = (request.POST.get("telegram_bot_token") or "").strip()
+    if "telegram_group_chat_id" in request.POST:
+        ws.telegram_group_chat_id = (request.POST.get("telegram_group_chat_id") or "").strip()
+    ws.save()
+
+    # Keep CSRF_TRUSTED_ORIGINS updated dynamically for the current process
+    for origin in (ws.effective_lan_url, ws.effective_remote_url):
+        if origin and origin.startswith(("http://", "https://")) and origin not in settings.CSRF_TRUSTED_ORIGINS:
+            settings.CSRF_TRUSTED_ORIGINS.append(origin)
+
+    lang = get_ui_lang(request)
+    messages.success(request, UI_STRINGS[lang]["toast_settings_saved"])
+    next_tab = request.POST.get("tab") or "workspace"
+    return redirect(f"/team/?tab={next_tab}")
+
+
+@login_required
+@require_POST
+def trello_settings_save_view(request):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    ws = WorkspaceSettings.get_solo()
+    ws.trello_enabled = request.POST.get("trello_enabled") == "on"
+    ws.trello_auto_sync = request.POST.get("trello_auto_sync") == "on"
+    ws.trello_api_key = (request.POST.get("trello_api_key") or "").strip()
+    ws.trello_api_token = (request.POST.get("trello_api_token") or "").strip()
+    ws.trello_board_id = (request.POST.get("trello_board_id") or "").strip()
+    ws.trello_board_name = (request.POST.get("trello_board_name") or "").strip()
+    ws.trello_list_id = (request.POST.get("trello_list_id") or "").strip()
+    ws.trello_list_name = (request.POST.get("trello_list_name") or "").strip()
+    ws.save()
+
+    lang = get_ui_lang(request)
+    messages.success(request, UI_STRINGS[lang]["toast_trello_saved"])
+    return redirect("/team/?tab=integrations")
+
+
+@login_required
+@require_POST
+def trello_fetch_boards_view(request):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    ws = WorkspaceSettings.get_solo()
+    api_key = (request.POST.get("trello_api_key") or ws.trello_api_key).strip()
+    api_token = (request.POST.get("trello_api_token") or ws.trello_api_token).strip()
+    ws.trello_api_key = api_key
+    ws.trello_api_token = api_token
+    ws.trello_enabled = True
+    ws.save()
+
+    ok, boards, msg = fetch_trello_boards_and_lists(api_key, api_token)
+    if ok:
+        request.session["trello_boards_cache"] = boards
+        messages.success(request, msg)
+    else:
+        messages.warning(request, msg)
+    return redirect("/team/?tab=integrations")
+
+
+@login_required
+@require_POST
+def trello_sync_all_view(request):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    qs = _visible_projects_for_user(request.user).exclude(status=Project.Status.CANCELLED)
+    synced, failed, err = sync_all_projects_to_trello(qs)
+    if failed == 0 and synced > 0:
+        messages.success(request, f"Synced {synced} project(s) to Trello.")
+    elif synced > 0:
+        messages.warning(request, f"Synced {synced}, failed {failed}: {err}")
+    else:
+        messages.warning(request, err or "No projects synced.")
+    return redirect("/team/?tab=integrations")
+
+
+@login_required
+@require_POST
+def trello_import_cards_view(request):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    ok, created_c, updated_c, msg = import_cards_from_trello(request.user)
+    if ok:
+        messages.success(request, msg)
+    else:
+        messages.warning(request, msg)
+    return redirect("/team/?tab=integrations")
+
+
+@login_required
+@require_POST
+def telegram_test_view(request):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    ws = WorkspaceSettings.get_solo()
+    if "telegram_bot_token" in request.POST:
+        ws.telegram_bot_token = (request.POST.get("telegram_bot_token") or "").strip()
+    if "telegram_group_chat_id" in request.POST:
+        ws.telegram_group_chat_id = (request.POST.get("telegram_group_chat_id") or "").strip()
+    ws.save()
+
+    sent, detail = send_telegram_message_sync(
+        chat_id=ws.effective_telegram_chat_id,
+        text=f"✅ {ws.effective_factory_name}: Telegram bot connected successfully!",
+    )
+    if sent:
+        messages.success(request, detail)
+    else:
+        messages.warning(request, detail)
+    return redirect("/team/?tab=integrations")

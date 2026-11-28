@@ -44,15 +44,18 @@ class SetupQRPayloadView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        lan_url = getattr(settings, "LAN_SERVER_URL", "").strip()
+        from .models import WorkspaceSettings
+
+        ws = WorkspaceSettings.get_solo()
+        lan_url = ws.effective_lan_url
         if not lan_url:
             lan_url = request.build_absolute_uri("/").rstrip("/")
-        remote_url = getattr(settings, "REMOTE_SERVER_URL", "").strip()
+        remote_url = ws.effective_remote_url
         return Response(
             {
                 "lan_url": lan_url,
                 "remote_url": remote_url,
-                "factory_name": getattr(settings, "FACTORY_NAME", "Industrial Projects & Maintenance"),
+                "factory_name": ws.effective_factory_name,
             },
             status=status.HTTP_200_OK,
         )

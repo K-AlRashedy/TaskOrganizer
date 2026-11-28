@@ -40,23 +40,28 @@ class DashboardScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 16,
+        titleSpacing: 14,
         title: Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(8),
               child: Image.asset(
                 'assets/images/app_logo.png',
-                width: 28,
-                height: 28,
+                width: 26,
+                height: 26,
                 fit: BoxFit.cover,
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 l10n.appTitle,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
@@ -67,7 +72,7 @@ class DashboardScreen extends ConsumerWidget {
         color: AppColors.primaryBlue,
         onRefresh: () => _refresh(ref),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 118),
           children: [
             // Personalized Executive Header
             Column(
@@ -183,31 +188,29 @@ class DashboardScreen extends ConsumerWidget {
                         KpiBentoCard(
                           title: l10n.kpiPresence,
                           value:
-                              '${summary.onDutyCount}/${summary.totalFieldMembers}',
+                              '${summary.onDutyCount} / ${summary.totalFieldMembers}',
                           icon: Icons.groups_rounded,
                           accent: AppColors.success,
                           progress: presenceRatio,
+                          ltrValue: true,
                           onTap: () => context.go('/attendance'),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
 
-                    // Horizontal Quick Action Pills
+                    // Horizontal Quick Action Pills (distinct from bottom FAB)
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          if (user?.canLogUpdates ?? false) ...[
-                            _QuickActionPill(
-                              icon: Icons.add_a_photo_rounded,
-                              label: l10n.actionLogUpdate,
-                              accent: AppColors.primaryBlue,
-                              filled: true,
-                              onTap: () => context.push('/updates/new'),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
+                          _QuickActionPill(
+                            icon: Icons.folder_open_rounded,
+                            label: l10n.navProjects,
+                            accent: AppColors.primaryBlue,
+                            onTap: () => context.go('/projects'),
+                          ),
+                          const SizedBox(width: 8),
                           _QuickActionPill(
                             icon: Icons.fact_check_rounded,
                             label: l10n.actionDailyRoster,
@@ -225,15 +228,15 @@ class DashboardScreen extends ConsumerWidget {
                           ],
                           const SizedBox(width: 8),
                           _QuickActionPill(
-                            icon: Icons.folder_open_rounded,
-                            label: l10n.navProjects,
+                            icon: Icons.tune_rounded,
+                            label: l10n.navSettings,
                             accent: AppColors.muted,
-                            onTap: () => context.go('/projects'),
+                            onTap: () => context.push('/settings'),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
 
                     // Live Site Activity Section
                     SectionHeader(
@@ -246,12 +249,7 @@ class DashboardScreen extends ConsumerWidget {
                       EmptyStateView(
                         icon: Icons.bolt_rounded,
                         title: l10n.noRecentActivity,
-                        actionLabel: (user?.canLogUpdates ?? false)
-                            ? l10n.actionLogUpdate
-                            : null,
-                        onAction: (user?.canLogUpdates ?? false)
-                            ? () => context.push('/updates/new')
-                            : null,
+                        subtitle: l10n.pullToRefresh,
                       )
                     else
                       ...summary.recentUpdates.map(
@@ -277,14 +275,12 @@ class _QuickActionPill extends StatelessWidget {
     required this.label,
     required this.accent,
     required this.onTap,
-    this.filled = false,
   });
 
   final IconData icon;
   final String label;
   final Color accent;
   final VoidCallback onTap;
-  final bool filled;
 
   @override
   Widget build(BuildContext context) {
@@ -292,11 +288,9 @@ class _QuickActionPill extends StatelessWidget {
     final palette = AppColors.pillPalette(accent, isDark: isDark);
 
     return Material(
-      color: filled ? AppColors.primaryBlue : AppColors.surface(isDark),
+      color: AppColors.surface(isDark),
       shape: StadiumBorder(
-        side: BorderSide(
-          color: filled ? AppColors.primaryBlue : AppColors.border(isDark),
-        ),
+        side: BorderSide(color: AppColors.border(isDark)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -310,16 +304,10 @@ class _QuickActionPill extends StatelessWidget {
                 width: 24,
                 height: 24,
                 decoration: BoxDecoration(
-                  color: filled
-                      ? Colors.white.withValues(alpha: 0.2)
-                      : palette.bg,
+                  color: palette.bg,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  icon,
-                  size: 13.5,
-                  color: filled ? Colors.white : palette.text,
-                ),
+                child: Icon(icon, size: 13.5, color: palette.text),
               ),
               const SizedBox(width: 8),
               Text(
@@ -327,7 +315,7 @@ class _QuickActionPill extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: filled ? Colors.white : AppColors.textPrimary(isDark),
+                  color: AppColors.textPrimary(isDark),
                 ),
               ),
             ],

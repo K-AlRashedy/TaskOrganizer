@@ -101,6 +101,20 @@
           {% else %}
           {% status_pill 'task_status' task.status %}
           {% endif %}
+
+          {% if can_manage_projects %}
+          <button
+            type="button"
+            hx-post="{% url 'web-task-delete' task.id %}"
+            hx-target="#project-tasks-panel"
+            hx-swap="innerHTML"
+            hx-confirm="{{ t.btn_delete }}?"
+            class="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 inline-flex items-center justify-center transition"
+            title="{{ t.btn_delete }}"
+          >
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+          {% endif %}
         </div>
       </div>
       {% endfor %}

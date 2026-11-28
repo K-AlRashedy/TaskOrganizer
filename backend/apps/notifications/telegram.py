@@ -10,8 +10,22 @@ logger = logging.getLogger(__name__)
 TELEGRAM_API_BASE = "https://api.telegram.org"
 
 
+def _get_telegram_creds() -> tuple[str, str]:
+    try:
+        from apps.accounts.models import WorkspaceSettings
+
+        ws = WorkspaceSettings.get_solo()
+        return ws.effective_telegram_token, ws.effective_telegram_chat_id
+    except Exception:
+        return (
+            getattr(settings, "TELEGRAM_BOT_TOKEN", "").strip(),
+            getattr(settings, "TELEGRAM_GROUP_CHAT_ID", "").strip(),
+        )
+
+
 def is_telegram_configured() -> bool:
-    return bool(getattr(settings, "TELEGRAM_BOT_TOKEN", "").strip())
+    token, _ = _get_telegram_creds()
+    return bool(token)
 
 
 def send_telegram_message_sync(
@@ -25,7 +39,7 @@ def send_telegram_message_sync(
     Silently no-ops when TELEGRAM_BOT_TOKEN or chat_id is unset.
     Returns (success, detail_message).
     """
-    token = getattr(settings, "TELEGRAM_BOT_TOKEN", "").strip()
+    token, _ = _get_telegram_creds()
     if not token:
         logger.debug("Telegram notification skipped: TELEGRAM_BOT_TOKEN is not configured.")
         return False, "TELEGRAM_BOT_TOKEN is not configured."
@@ -96,8 +110,8 @@ def notify_project_update(update) -> None:
     Triggered on new ProjectUpdate when update_type is ISSUE, PARTS_REQUEST, or MILESTONE.
     Sends an alert to the configured Telegram group.
     """
-    group_id = getattr(settings, "TELEGRAM_GROUP_CHAT_ID", "").strip()
-    if not group_id or not is_telegram_configured():
+    token, group_id = _get_telegram_creds()
+    if not group_id or not token:
         return
 
     icons = {

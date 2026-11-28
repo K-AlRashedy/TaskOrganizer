@@ -3,20 +3,34 @@ import json
 from django.conf import settings
 from django.contrib.messages import get_messages
 
+from apps.accounts.models import WorkspaceSettings
 from apps.projects.views import _visible_projects_for_user
 
 from .i18n import UI_STRINGS, get_ui_lang
 
 
 def webapp_context(request) -> dict:
-    # Skip heavy queries for API / media / static / admin paths
+    # Skip heavy queries for API / media / static paths
     path = request.path or ""
-    if path.startswith(("/api/", "/media/", "/static/", "/admin/")):
+    if path.startswith(("/api/", "/media/", "/static/")):
         return {}
 
     lang = get_ui_lang(request)
     is_rtl = lang == "ar"
     strings = UI_STRINGS[lang]
+
+    try:
+        ws = WorkspaceSettings.get_solo()
+        factory_name = ws.effective_factory_name
+        lan_url_eff = ws.effective_lan_url
+        remote_url_eff = ws.effective_remote_url
+        trello_ready = ws.is_trello_ready
+    except Exception:
+        ws = None
+        factory_name = getattr(settings, "FACTORY_NAME", "Factory Ops")
+        lan_url_eff = getattr(settings, "LAN_SERVER_URL", "")
+        remote_url_eff = getattr(settings, "REMOTE_SERVER_URL", "")
+        trello_ready = False
 
     user = getattr(request, "user", None)
     is_auth = bool(user and user.is_authenticated)
@@ -28,8 +42,10 @@ def webapp_context(request) -> dict:
     can_log_updates = False
     can_access_reports = False
     can_view_team = False
+    is_admin_role = False
 
     if is_auth:
+        is_admin_role = bool(user.is_admin_role)
         can_manage_projects = bool(user.is_admin_role or user.is_engineer_role)
         can_manage_attendance = bool(user.is_admin_role or user.is_engineer_role)
         can_log_updates = bool(
@@ -49,15 +65,12 @@ def webapp_context(request) -> dict:
             )
 
         if can_view_team:
-            lan_url = getattr(settings, "LAN_SERVER_URL", "").strip()
-            if not lan_url:
-                lan_url = request.build_absolute_uri("/").rstrip("/")
-            remote_url = getattr(settings, "REMOTE_SERVER_URL", "").strip()
+            qr_lan = lan_url_eff or request.build_absolute_uri("/").rstrip("/")
             qr_payload_json = json.dumps(
                 {
-                    "lan_url": lan_url,
-                    "remote_url": remote_url,
-                    "factory_name": getattr(settings, "FACTORY_NAME", "Factory Ops"),
+                    "lan_url": qr_lan,
+                    "remote_url": remote_url_eff,
+                    "factory_name": factory_name,
                 }
             )
 
@@ -71,11 +84,14 @@ def webapp_context(request) -> dict:
         "ui_dir": "rtl" if is_rtl else "ltr",
         "is_rtl": is_rtl,
         "t": strings,
-        "factory_name": getattr(settings, "FACTORY_NAME", "Factory Ops"),
-        "lan_server_url": getattr(settings, "LAN_SERVER_URL", ""),
-        "remote_server_url": getattr(settings, "REMOTE_SERVER_URL", ""),
+        "factory_name": factory_name,
+        "lan_server_url": lan_url_eff,
+        "remote_server_url": remote_url_eff,
+        "trello_ready": trello_ready,
+        "ws_settings": ws,
         "qr_payload_json": qr_payload_json,
         "global_projects": global_projects,
+        "is_admin_role": is_admin_role,
         "can_manage_projects": can_manage_projects,
         "can_manage_attendance": can_manage_attendance,
         "can_log_updates": can_log_updates,

@@ -158,3 +158,82 @@ class WebAppSmartRoutingAndViewsTestSuite(TestCase):
         self.client.force_login(self.tech)
         self.assertEqual(self.client.get("/reports/").status_code, 403)
         self.assertEqual(self.client.get("/team/").status_code, 403)
+
+    def test_admin_retired_dashboard_crud_and_trello_settings(self):
+        admin_user = User.objects.create_user(
+            username="web_admin",
+            password="Password123!",
+            role=User.Role.ADMIN,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(admin_user)
+
+        # Legacy /admin/ redirects straight to Dashboard Team & Settings (/team/)
+        r_admin = self.client.get("/admin/")
+        self.assertEqual(r_admin.status_code, 302)
+        self.assertEqual(r_admin["Location"], "/team/")
+
+        # Create, edit, and delete a team member directly from Dashboard
+        r_create = self.client.post(
+            "/team/users/create/",
+            {
+                "username": "new_tech_01",
+                "password": "Password123!",
+                "first_name": "Omar",
+                "last_name": "Ali",
+                "role": User.Role.TECHNICIAN,
+                "job_title": "Electrician",
+                "is_active_field_member": "on",
+            },
+        )
+        self.assertEqual(r_create.status_code, 302)
+        created = User.objects.get(username="new_tech_01")
+        self.assertEqual(created.job_title, "Electrician")
+
+        r_edit = self.client.post(
+            f"/team/users/{created.id}/edit/",
+            {
+                "first_name": "Omar",
+                "last_name": "Hassan",
+                "role": User.Role.ENGINEER,
+                "job_title": "Controls Lead",
+                "is_active": "on",
+            },
+        )
+        self.assertEqual(r_edit.status_code, 302)
+        created.refresh_from_db()
+        self.assertEqual(created.role, User.Role.ENGINEER)
+
+        r_del = self.client.post(f"/team/users/{created.id}/delete/")
+        self.assertEqual(r_del.status_code, 302)
+        self.assertFalse(User.objects.filter(pk=created.id).exists())
+
+        # Save Trello settings & verify Dashboard Integrations tab renders
+        r_trello = self.client.post(
+            "/team/integrations/trello/save/",
+            {
+                "trello_enabled": "on",
+                "trello_api_key": "testkey123",
+                "trello_api_token": "testtoken456",
+                "trello_board_id": "board1",
+                "trello_board_name": "Factory Board",
+                "trello_list_id": "list1",
+                "trello_list_name": "Active Projects",
+            },
+        )
+        self.assertEqual(r_trello.status_code, 302)
+        team_page = self.client.get("/team/?tab=integrations")
+        self.assertEqual(team_page.status_code, 200)
+        self.assertContains(team_page, "trello.com/power-ups/admin")
+
+        # Delete Task via HTMX + Delete Project directly from Dashboard
+        r_del_task = self.client.post(
+            f"/tasks/{self.task.id}/delete/", HTTP_HX_REQUEST="true"
+        )
+        self.assertEqual(r_del_task.status_code, 200)
+        self.assertFalse(Task.objects.filter(pk=self.task.id).exists())
+
+        r_del_proj = self.client.post(f"/projects/{self.project.id}/delete/")
+        self.assertEqual(r_del_proj.status_code, 302)
+        self.assertFalse(Project.objects.filter(pk=self.project.id).exists())

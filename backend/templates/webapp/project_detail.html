@@ -100,7 +100,17 @@
                 </div>
               </div>
             </div>
-            {% status_pill 'update_type' u.update_type %}
+            <div class="flex items-center gap-2">
+              {% status_pill 'update_type' u.update_type %}
+              {% if can_manage_projects or u.author_id == request.user.id %}
+              <form method="post" action="{% url 'web-update-delete' u.id %}" onsubmit="return confirm('{{ t.btn_delete }}?')" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 inline-flex items-center justify-center transition" title="{{ t.btn_delete }}">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </form>
+              {% endif %}
+            </div>
           </div>
 
           <p class="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">{{ u.description }}</p>

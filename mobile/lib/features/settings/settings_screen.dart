@@ -233,9 +233,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Text(
-                              '@${user.username}',
-                              style: TextStyle(fontSize: 12.5, color: muted),
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                '@${user.username}',
+                                style: TextStyle(fontSize: 12.5, color: muted),
+                              ),
                             ),
                             StatusPill(
                               compact: true,
@@ -270,16 +273,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                SegmentedButton<String>(
-                  segments: [
-                    ButtonSegment(value: 'ar', label: Text(l10n.arabicOption)),
-                    ButtonSegment(value: 'en', label: Text(l10n.englishOption)),
+                AppSegmentedControl<String>(
+                  options: const [
+                    (value: 'ar', label: 'العربية'),
+                    (value: 'en', label: 'English'),
                   ],
-                  selected: {prefs.locale.languageCode},
-                  onSelectionChanged: (sel) {
+                  selected: prefs.locale.languageCode,
+                  onChanged: (langCode) {
                     ref
                         .read(authProvider.notifier)
-                        .updatePreferredLanguage(sel.first);
+                        .updatePreferredLanguage(langCode);
                   },
                 ),
                 const SizedBox(height: 16),
@@ -292,26 +295,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                SegmentedButton<ThemeMode>(
-                  segments: [
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text(l10n.themeSystem),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.light,
-                      label: Text(l10n.themeLight),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text(l10n.themeDark),
-                    ),
+                AppSegmentedControl<ThemeMode>(
+                  options: [
+                    (value: ThemeMode.system, label: l10n.themeSystem),
+                    (value: ThemeMode.light, label: l10n.themeLight),
+                    (value: ThemeMode.dark, label: l10n.themeDark),
                   ],
-                  selected: {prefs.themeMode},
-                  onSelectionChanged: (sel) {
+                  selected: prefs.themeMode,
+                  onChanged: (mode) {
                     ref
                         .read(appPreferencesProvider.notifier)
-                        .setThemeMode(sel.first);
+                        .setThemeMode(mode);
                   },
                 ),
               ],
@@ -355,48 +349,82 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                TextField(
-                  controller: _lanCtrl,
-                  decoration: InputDecoration(
-                    labelText: l10n.lanUrlLabel,
-                    prefixIcon: const Icon(Icons.wifi_rounded, size: 19),
+                LabeledField(
+                  label: l10n.lanUrlLabel,
+                  child: TextField(
+                    controller: _lanCtrl,
+                    textDirection: TextDirection.ltr,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.wifi_rounded, size: 19),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _remoteCtrl,
-                  decoration: InputDecoration(
-                    labelText: l10n.remoteUrlLabel,
-                    prefixIcon: const Icon(Icons.public_rounded, size: 19),
+                const SizedBox(height: 12),
+                LabeledField(
+                  label: l10n.remoteUrlLabel,
+                  child: TextField(
+                    controller: _remoteCtrl,
+                    textDirection: TextDirection.ltr,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.public_rounded, size: 19),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),
                 Row(
                   children: [
                     Expanded(
-                      child: FilledButton.icon(
-                        onPressed: _testing ? null : _saveAndPing,
-                        icon: _testing
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.speed_rounded, size: 18),
-                        label: Text(l10n.testConnections),
+                      child: SizedBox(
+                        height: 48,
+                        child: FilledButton.icon(
+                          onPressed: _testing ? null : _saveAndPing,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            minimumSize: const Size(0, 48),
+                          ),
+                          icon: _testing
+                              ? const SizedBox(
+                                  width: 15,
+                                  height: 15,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.speed_rounded, size: 17),
+                          label: Text(
+                            l10n.testConnections,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: _scanQr,
-                      icon: const Icon(
-                        Icons.qr_code_scanner_rounded,
-                        size: 18,
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          onPressed: _scanQr,
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            minimumSize: const Size(0, 48),
+                          ),
+                          icon: const Icon(
+                            Icons.qr_code_scanner_rounded,
+                            size: 17,
+                          ),
+                          label: Text(
+                            l10n.scanQrSetup,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        ),
                       ),
-                      label: Text(l10n.scanQrSetup),
                     ),
                   ],
                 ),

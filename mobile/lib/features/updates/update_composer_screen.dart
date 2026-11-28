@@ -171,74 +171,81 @@ class _UpdateComposerScreenState extends ConsumerState<UpdateComposerScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
               children: [
-                // Project & Task Context Card
+                // Project & Task Context Card (clean external labels — zero Arabic floating clipping)
                 AppCard(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      DropdownButtonFormField<int>(
-                        initialValue:
-                            projects.any((p) => p.id == _selectedProjectId)
-                                ? _selectedProjectId
-                                : null,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: l10n.selectProjectLabel,
-                          prefixIcon: const Icon(
-                            Icons.folder_outlined,
-                            size: 19,
+                      LabeledField(
+                        label: l10n.selectProjectLabel,
+                        child: DropdownButtonFormField<int>(
+                          initialValue:
+                              projects.any((p) => p.id == _selectedProjectId)
+                                  ? _selectedProjectId
+                                  : null,
+                          isExpanded: true,
+                          hint: Text(l10n.noProjectsFound),
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(
+                              Icons.folder_outlined,
+                              size: 19,
+                            ),
                           ),
+                          items: projects
+                              .map((p) => DropdownMenuItem<int>(
+                                    value: p.id,
+                                    child: Text(
+                                      '[${p.code}] ${p.title}',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ))
+                              .toList(),
+                          onChanged: (v) => setState(() {
+                            _selectedProjectId = v;
+                            _selectedTaskId = null;
+                          }),
+                          validator: (v) =>
+                              v == null ? l10n.fieldRequired : null,
                         ),
-                        items: projects
-                            .map((p) => DropdownMenuItem<int>(
-                                  value: p.id,
+                      ),
+                      const SizedBox(height: 14),
+                      LabeledField(
+                        label: l10n.selectTaskOptionalLabel,
+                        child: DropdownButtonFormField<int?>(
+                          initialValue:
+                              tasks.any((t) => t.id == _selectedTaskId)
+                                  ? _selectedTaskId
+                                  : null,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(
+                              Icons.checklist_rounded,
+                              size: 19,
+                            ),
+                          ),
+                          items: [
+                            DropdownMenuItem<int?>(
+                              value: null,
+                              child: Text(l10n.noTaskSelected),
+                            ),
+                            ...tasks.map((t) => DropdownMenuItem<int?>(
+                                  value: t.id,
                                   child: Text(
-                                    '[${p.code}] ${p.title}',
+                                    t.title,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                ))
-                            .toList(),
-                        onChanged: (v) => setState(() {
-                          _selectedProjectId = v;
-                          _selectedTaskId = null;
-                        }),
-                        validator: (v) => v == null ? l10n.fieldRequired : null,
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<int?>(
-                        initialValue: tasks.any((t) => t.id == _selectedTaskId)
-                            ? _selectedTaskId
-                            : null,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: l10n.selectTaskOptionalLabel,
-                          prefixIcon: const Icon(
-                            Icons.checklist_rounded,
-                            size: 19,
-                          ),
+                                )),
+                          ],
+                          onChanged: (v) => setState(() => _selectedTaskId = v),
                         ),
-                        items: [
-                          DropdownMenuItem<int?>(
-                            value: null,
-                            child: Text(l10n.noTaskSelected),
-                          ),
-                          ...tasks.map((t) => DropdownMenuItem<int?>(
-                                value: t.id,
-                                child: Text(
-                                  t.title,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              )),
-                        ],
-                        onChanged: (v) => setState(() => _selectedTaskId = v),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 14),
 
-                // Update Type & Technical Details Card
+                // Update Type (Symmetrical 3x2 Grid) & Technical Details Card
                 AppCard(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -252,82 +259,125 @@ class _UpdateComposerScreenState extends ConsumerState<UpdateComposerScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 7,
-                        runSpacing: 7,
-                        children: AppConstants.updateTypes.map((type) {
-                          final selected = _updateType == type;
-                          final color = AppColors.forUpdateType(type);
-                          return Material(
-                            color: selected ? color : AppColors.subtle(isDark),
-                            shape: StadiumBorder(
-                              side: BorderSide(
-                                color: selected
-                                    ? Colors.transparent
-                                    : AppColors.border(isDark),
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () => setState(() => _updateType = type),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 13,
-                                  vertical: 8,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        color: selected ? Colors.white : color,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      L10nLabels.updateType(l10n, type),
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: selected
-                                            ? Colors.white
-                                            : AppColors.textPrimary(isDark),
+                      Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: AppColors.canvas(isDark),
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(color: AppColors.border(isDark)),
+                        ),
+                        child: Column(
+                          children: [
+                            for (var r = 0; r < 2; r++) ...[
+                              if (r > 0) const SizedBox(height: 5),
+                              Row(
+                                children: [
+                                  for (var c = 0; c < 3; c++) ...[
+                                    if (c > 0) const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Builder(
+                                        builder: (context) {
+                                          final type = AppConstants
+                                              .updateTypes[r * 3 + c];
+                                          final selected = _updateType == type;
+                                          final color =
+                                              AppColors.forUpdateType(type);
+                                          return Material(
+                                            color: selected
+                                                ? color
+                                                : Colors.transparent,
+                                            borderRadius:
+                                                BorderRadius.circular(9),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: InkWell(
+                                              onTap: () => setState(
+                                                () => _updateType = type,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 9,
+                                                ),
+                                                child: Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
+                                                    Container(
+                                                      width: 6,
+                                                      height: 6,
+                                                      decoration: BoxDecoration(
+                                                        color: selected
+                                                            ? Colors.white
+                                                            : color,
+                                                        shape: BoxShape.circle,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 5),
+                                                    Flexible(
+                                                      child: Text(
+                                                        L10nLabels.updateType(
+                                                          l10n,
+                                                          type,
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: selected
+                                                              ? Colors.white
+                                                              : AppColors
+                                                                  .textSecondary(
+                                                                  isDark,
+                                                                ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        },
                                       ),
                                     ),
                                   ],
-                                ),
+                                ],
                               ),
-                            ),
-                          );
-                        }).toList(),
+                            ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _locationCtrl,
-                        decoration: InputDecoration(
-                          labelText: l10n.locationNoteLabel,
-                          hintText: l10n.locationNoteHint,
-                          prefixIcon: const Icon(
-                            Icons.place_outlined,
-                            size: 19,
+                      LabeledField(
+                        label: l10n.locationNoteLabel,
+                        child: TextFormField(
+                          controller: _locationCtrl,
+                          decoration: InputDecoration(
+                            hintText: l10n.locationNoteHint,
+                            prefixIcon: const Icon(
+                              Icons.place_outlined,
+                              size: 19,
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _descCtrl,
-                        maxLines: 4,
-                        decoration: InputDecoration(
-                          labelText: l10n.descriptionLabel,
-                          hintText: l10n.descriptionHint,
-                          alignLabelWithHint: true,
+                      LabeledField(
+                        label: l10n.descriptionLabel,
+                        child: TextFormField(
+                          controller: _descCtrl,
+                          maxLines: 4,
+                          decoration: InputDecoration(
+                            hintText: l10n.descriptionHint,
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? l10n.fieldRequired
+                              : null,
                         ),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? l10n.fieldRequired
-                            : null,
                       ),
                     ],
                   ),

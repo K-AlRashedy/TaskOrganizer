@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.contrib import admin
+from django.shortcuts import redirect
 from django.urls import include, path, re_path
 from django.views.static import serve
 from drf_spectacular.views import (
@@ -100,7 +100,9 @@ api_v1_patterns = [
 ]
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    # Legacy /admin/ completely retired -> managed inside Executive Dashboard (/team/)
+    path("admin/", lambda request: redirect("web-team")),
+    re_path(r"^admin/.*$", lambda request: redirect("web-team")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),

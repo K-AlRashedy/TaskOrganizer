@@ -213,6 +213,14 @@
             <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_team_settings }}</span>
           </a>
 
+          <a
+            href="{% url 'web-team' %}?tab=integrations"
+            class="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.05] transition-all"
+          >
+            <i data-lucide="plug-zap" class="w-[18px] h-[18px] shrink-0 text-slate-400 group-hover:text-sky-400"></i>
+            <span x-show="!sidebarCollapsed" class="truncate">{{ t.tab_integrations }}</span>
+          </a>
+
           <button
             type="button"
             @click="openQrModal(); mobileMenuOpen = false"
@@ -221,18 +229,6 @@
             <i data-lucide="qr-code" class="w-[18px] h-[18px] shrink-0 text-slate-400 group-hover:text-blue-400"></i>
             <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_mobile_qr }}</span>
           </button>
-
-          {% if request.user.is_staff or request.user.is_superuser %}
-          <a
-            href="/admin/"
-            target="_blank"
-            class="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-white/[0.05] transition-all"
-          >
-            <i data-lucide="shield-check" class="w-[18px] h-[18px] shrink-0 text-slate-400 group-hover:text-emerald-400"></i>
-            <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_admin_panel }}</span>
-            <i x-show="!sidebarCollapsed" data-lucide="arrow-up-right" class="w-3.5 h-3.5 ms-auto opacity-50"></i>
-          </a>
-          {% endif %}
         </div>
         {% endif %}
       </nav>

@@ -3,13 +3,16 @@
 
 {% block title %}{{ t.team_title }}{% endblock %}
 {% block topbar_breadcrumb %}
-  <i data-lucide="users" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+  <i data-lucide="settings" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
   <span>{{ t.nav_team_settings }}</span>
 {% endblock %}
 
 {% block content %}
-<div class="space-y-6">
-  <!-- Header & Actions -->
+<div
+  x-data="teamSettingsPage()"
+  class="space-y-6"
+>
+  <!-- Page Header & Quick Actions -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
       <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">{{ t.team_title }}</h1>
@@ -20,89 +23,632 @@
       <button
         type="button"
         @click="$dispatch('open-qr-modal')"
+        class="h-10 px-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-2 shadow-card transition"
+      >
+        <i data-lucide="qr-code" class="w-4 h-4 text-[#2563EB]"></i>
+        <span>{{ t.nav_mobile_qr }}</span>
+      </button>
+
+      <button
+        x-show="tab === 'members'"
+        type="button"
+        @click="addDrawerOpen = true"
         class="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-sm shadow-blue-600/20 transition"
       >
+        <i data-lucide="user-plus" class="w-4 h-4"></i>
+        <span>{{ t.btn_add_member }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Executive 3-Tab Switcher (Replaces Django Admin 100%) -->
+  <div class="border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-6 text-sm font-semibold overflow-x-auto">
+    <button
+      type="button"
+      @click="tab = 'members'"
+      :class="tab === 'members' ? 'border-[#2563EB] text-[#2563EB] dark:text-blue-400' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+      class="pb-3.5 border-b-2 inline-flex items-center gap-2 shrink-0 transition-colors"
+    >
+      <i data-lucide="users" class="w-4 h-4"></i>
+      <span>{{ t.tab_team_members }}</span>
+      <span class="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold tabular-nums">{{ members|length }}</span>
+    </button>
+
+    <button
+      type="button"
+      @click="tab = 'workspace'"
+      :class="tab === 'workspace' ? 'border-[#2563EB] text-[#2563EB] dark:text-blue-400' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+      class="pb-3.5 border-b-2 inline-flex items-center gap-2 shrink-0 transition-colors"
+    >
+      <i data-lucide="server" class="w-4 h-4"></i>
+      <span>{{ t.tab_workspace }}</span>
+    </button>
+
+    <button
+      type="button"
+      @click="tab = 'integrations'"
+      :class="tab === 'integrations' ? 'border-[#2563EB] text-[#2563EB] dark:text-blue-400' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+      class="pb-3.5 border-b-2 inline-flex items-center gap-2 shrink-0 transition-colors"
+    >
+      <i data-lucide="plug-zap" class="w-4 h-4"></i>
+      <span>{{ t.tab_integrations }}</span>
+      {% if ws.is_trello_ready %}
+      <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+      {% endif %}
+    </button>
+  </div>
+
+  <!-- TAB 1: TEAM & USERS FULL CRUD -->
+  <div x-show="tab === 'members'" class="space-y-4">
+    <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-50/80 dark:bg-[#090D16] border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <tr>
+              <th class="py-3.5 px-4 text-start">{{ t.att_technician }}</th>
+              <th class="py-3.5 px-4 text-start">{{ t.login_username }}</th>
+              <th class="py-3.5 px-4 text-start">{{ t.user_role }}</th>
+              <th class="py-3.5 px-4 text-start">{{ t.user_phone }}</th>
+              <th class="py-3.5 px-4 text-center">{{ t.nav_attendance }}</th>
+              <th class="py-3.5 px-4 text-center">{{ t.col_status }}</th>
+              <th class="py-3.5 px-4 text-end">{{ t.btn_edit }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
+            {% for m in members %}
+            <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors {% if not m.is_active %}opacity-55{% endif %}">
+              <td class="py-3.5 px-4">
+                <div class="flex items-center gap-3">
+                  <span class="h-8 w-8 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 text-xs font-bold inline-flex items-center justify-center shrink-0">
+                    {{ m|initials }}
+                  </span>
+                  <div>
+                    <div class="font-semibold text-slate-900 dark:text-white">{{ m.display_name }}</div>
+                    {% if m.job_title %}<div class="text-xs text-slate-500">{{ m.job_title }}</div>{% endif %}
+                  </div>
+                </div>
+              </td>
+              <td class="py-3.5 px-4 font-mono text-xs text-slate-500" dir="ltr">@{{ m.username }}</td>
+              <td class="py-3.5 px-4">{% status_pill 'role' m.role %}</td>
+              <td class="py-3.5 px-4 text-xs tabular-nums text-slate-500" dir="ltr">{{ m.phone|default:"—" }}</td>
+              <td class="py-3.5 px-4 text-center">
+                {% if m.is_active_field_member %}
+                <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15"></span>
+                {% else %}
+                <span class="inline-flex h-2.5 w-2.5 rounded-full bg-slate-300 dark:bg-slate-700"></span>
+                {% endif %}
+              </td>
+              <td class="py-3.5 px-4 text-center">
+                {% if m.is_active %}
+                <span class="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold">{% if is_rtl %}نشط{% else %}Active{% endif %}</span>
+                {% else %}
+                <span class="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 text-[11px] font-semibold">{% if is_rtl %}معطل{% else %}Disabled{% endif %}</span>
+                {% endif %}
+              </td>
+              <td class="py-3.5 px-4 text-end">
+                <div class="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    @click="openEditUser({
+                      id: {{ m.id }},
+                      username: '{{ m.username|escapejs }}',
+                      first_name: '{{ m.first_name|escapejs }}',
+                      last_name: '{{ m.last_name|escapejs }}',
+                      role: '{{ m.role|escapejs }}',
+                      job_title: '{{ m.job_title|escapejs }}',
+                      phone: '{{ m.phone|escapejs }}',
+                      telegram_chat_id: '{{ m.telegram_chat_id|escapejs }}',
+                      preferred_language: '{{ m.preferred_language|escapejs }}',
+                      is_active_field_member: {% if m.is_active_field_member %}true{% else %}false{% endif %},
+                      is_active: {% if m.is_active %}true{% else %}false{% endif %},
+                      is_self: {% if m.id == request.user.id %}true{% else %}false{% endif %}
+                    })"
+                    class="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                  >
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    <span>{{ t.btn_edit }}</span>
+                  </button>
+
+                  {% if is_admin_role and m.id != request.user.id %}
+                  <form method="post" action="{% url 'web-user-delete' m.id %}" onsubmit="return confirm('{{ t.confirm_delete_user|escapejs }}')">
+                    {% csrf_token %}
+                    <button
+                      type="submit"
+                      class="h-8 w-8 rounded-lg border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 inline-flex items-center justify-center"
+                      title="{{ t.btn_delete }}"
+                    >
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: WORKSPACE & SERVER URL SETTINGS -->
+  <div x-cloak x-show="tab === 'workspace'" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <form method="post" action="{% url 'web-workspace-save' %}" class="lg:col-span-8 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-4">
+      {% csrf_token %}
+      <input type="hidden" name="tab" value="workspace">
+      <div class="flex items-center gap-3 pb-2 border-b border-slate-100 dark:border-slate-800">
+        <span class="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-[#2563EB] inline-flex items-center justify-center">
+          <i data-lucide="building-2" class="w-4 h-4"></i>
+        </span>
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">{{ t.tab_workspace }}</h2>
+          <p class="text-xs text-slate-500">{% if is_rtl %}تحكم في اسم المصنع وروابط الشبكة المحلية و Tailscale مباشرة من هنا{% else %}Configure Factory Name, LAN IP, and Tailscale HTTPS directly from the dashboard{% endif %}</p>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{% if is_rtl %}اسم المصنع / القسم{% else %}Factory / Department Name{% endif %}</label>
+        <input type="text" name="factory_name" value="{{ ws.effective_factory_name }}" required class="w-full h-10 px-3.5 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.qr_lan_label }}</label>
+          <input type="url" dir="ltr" name="lan_server_url" value="{{ ws.effective_lan_url }}" placeholder="http://10.3.16.11:8000" class="w-full h-10 px-3.5 text-sm font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.qr_remote_label }}</label>
+          <input type="url" dir="ltr" name="remote_server_url" value="{{ ws.effective_remote_url }}" placeholder="https://sr-test.tail49059a.ts.net" class="w-full h-10 px-3.5 text-sm font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+        </div>
+      </div>
+
+      <div class="pt-2 flex justify-end">
+        <button type="submit" class="h-10 px-5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-2 shadow-sm shadow-blue-600/20">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          <span>{{ t.btn_save }}</span>
+        </button>
+      </div>
+    </form>
+
+    <div class="lg:col-span-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-4">
+      <div class="flex items-center gap-2.5">
+        <span class="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 inline-flex items-center justify-center">
+          <i data-lucide="smartphone" class="w-4 h-4"></i>
+        </span>
+        <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ t.qr_modal_title }}</h3>
+      </div>
+      <p class="text-xs text-slate-500 leading-relaxed">{{ t.qr_modal_desc }}</p>
+      <button type="button" @click="$dispatch('open-qr-modal')" class="w-full h-10 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold inline-flex items-center justify-center gap-2">
         <i data-lucide="qr-code" class="w-4 h-4"></i>
         <span>{{ t.nav_mobile_qr }}</span>
       </button>
-      {% if request.user.is_staff or request.user.is_superuser %}
-      <a
-        href="/admin/accounts/user/"
-        target="_blank"
-        class="h-10 px-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-2 shadow-card transition"
-      >
-        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
-        <span>{{ t.nav_admin_panel }}</span>
-      </a>
-      {% endif %}
     </div>
   </div>
 
-  <!-- Server Dual-URL Connection Bento Strip -->
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-5 shadow-card flex items-center gap-4">
-      <span class="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0">
-        <i data-lucide="wifi" class="w-5 h-5"></i>
-      </span>
-      <div class="min-w-0">
-        <div class="text-xs font-semibold text-slate-500">{{ t.qr_lan_label }}</div>
-        <div class="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white truncate tabular-nums">{{ lan_server_url|default:"-" }}</div>
+  <!-- TAB 3: TRELLO & TELEGRAM INTEGRATIONS -->
+  <div x-cloak x-show="tab === 'integrations'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- TRELLO INTEGRATION PANEL (8 cols) -->
+    <div class="lg:col-span-8 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-5">
+      <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-3">
+          <span class="h-10 w-10 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 inline-flex items-center justify-center shrink-0">
+            <i data-lucide="kanban" class="w-5 h-5"></i>
+          </span>
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900 dark:text-white">{{ t.trello_title }}</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">{{ t.trello_subtitle }}</p>
+          </div>
+        </div>
+        {% if ws.is_trello_ready %}
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-bold ring-1 ring-inset ring-emerald-500/20">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+          {% if is_rtl %}متصل وجاهز{% else %}Connected{% endif %}
+        </span>
+        {% else %}
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-xs font-semibold">
+          <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
+          {% if is_rtl %}غير مربوط بعد{% else %}Not Connected{% endif %}
+        </span>
+        {% endif %}
+      </div>
+
+      <!-- Step-by-step Trello Connection Guide -->
+      <div class="p-4 rounded-xl bg-sky-50/70 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-500/20 text-xs space-y-1.5 text-slate-700 dark:text-slate-200">
+        <div class="font-bold text-sky-800 dark:text-sky-300 flex items-center gap-1.5">
+          <i data-lucide="help-circle" class="w-4 h-4"></i>
+          <span>{% if is_rtl %}خطوات ربط Trello في دقيقتين:{% else %}How to connect Trello in 2 minutes:{% endif %}</span>
+        </div>
+        {% if is_rtl %}
+        <ol class="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-300">
+          <li>افتح <a href="https://trello.com/power-ups/admin" target="_blank" class="font-bold text-[#2563EB] underline" dir="ltr">trello.com/power-ups/admin</a> واضغط <b>New</b> لإنشاء Power-Up ثم انسخ <b>API Key</b>.</li>
+          <li>من نفس الصفحة اضغط على رابط <b>generate a Token</b> واضغط <b>Allow</b> وانسخ الـ <b>Token</b>.</li>
+          <li>الصق الـ API Key والـ Token بالأسفل واضغط <b>اختبار الاتصال وجلب اللوحات</b>.</li>
+          <li>اختر لوحة Trello (Board) والقائمة (List) واضغط <b>حفظ</b> — وبعدها تقدر تعمل مزامنة للمشاريع أو استيراد الكروت بضغطة واحدة!</li>
+        </ol>
+        {% else %}
+        <ol class="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-300">
+          <li>Open <a href="https://trello.com/power-ups/admin" target="_blank" class="font-bold text-[#2563EB] underline">trello.com/power-ups/admin</a>, create a Power-Up, and copy your <b>API Key</b>.</li>
+          <li>Click the <b>generate a Token</b> link on the API Key tab, click <b>Allow</b>, and copy your <b>Token</b>.</li>
+          <li>Paste both below and click <b>Test &amp; Load Boards</b>.</li>
+          <li>Pick your Trello Board &amp; target List, click <b>Save</b>, and sync projects or import cards in 1 click!</li>
+        </ol>
+        {% endif %}
+      </div>
+
+      <!-- Trello Form -->
+      <form method="post" action="{% url 'web-trello-save' %}" class="space-y-4">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Trello API Key *</label>
+            <input type="text" dir="ltr" name="trello_api_key" x-model="trelloKey" placeholder="32-char API key..." class="w-full h-10 px-3.5 text-xs font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Trello API Token *</label>
+            <input type="password" dir="ltr" name="trello_api_token" x-model="trelloToken" placeholder="ATTA..." class="w-full h-10 px-3.5 text-xs font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+          </div>
+        </div>
+
+        <!-- Dynamic Board & List Picker (populated after Test & Load Boards) -->
+        <template x-if="boards.length > 0">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Trello Board</label>
+              <select
+                x-model="selectedBoardId"
+                @change="onBoardChange()"
+                class="w-full h-10 px-3 text-xs font-semibold rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800"
+              >
+                <option value="">-- Select Board --</option>
+                <template x-for="b in boards" :key="b.id">
+                  <option :value="b.id" x-text="b.name"></option>
+                </template>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Trello Target List</label>
+              <select
+                x-model="selectedListId"
+                @change="onListChange()"
+                class="w-full h-10 px-3 text-xs font-semibold rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800"
+              >
+                <option value="">-- Select List --</option>
+                <template x-for="l in currentLists" :key="l.id">
+                  <option :value="l.id" x-text="l.name"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+        </template>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Board ID {% if ws.trello_board_name %}<span class="text-[#2563EB]">({{ ws.trello_board_name }})</span>{% endif %}</label>
+            <input type="text" dir="ltr" name="trello_board_id" x-model="selectedBoardId" placeholder="e.g. 65f..." class="w-full h-10 px-3.5 text-xs font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            <input type="hidden" name="trello_board_name" x-model="selectedBoardName">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">List ID {% if ws.trello_list_name %}<span class="text-[#2563EB]">({{ ws.trello_list_name }})</span>{% endif %}</label>
+            <input type="text" dir="ltr" name="trello_list_id" x-model="selectedListId" placeholder="e.g. 65f..." class="w-full h-10 px-3.5 text-xs font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            <input type="hidden" name="trello_list_name" x-model="selectedListName">
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-6 pt-1">
+          <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <input type="checkbox" name="trello_enabled" {% if ws.trello_enabled %}checked{% endif %} class="rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]">
+            <span>{% if is_rtl %}تفعيل الربط مع Trello{% else %}Enable Trello Integration{% endif %}</span>
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <input type="checkbox" name="trello_auto_sync" {% if ws.trello_auto_sync %}checked{% endif %} class="rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]">
+            <span>{% if is_rtl %}مزامنة تلقائية عند إنشاء أو تعديل أي مشروع{% else %}Auto-sync projects on create/update{% endif %}</span>
+          </label>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
+          <button
+            type="submit"
+            formaction="{% url 'web-trello-boards' %}"
+            class="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#090D16] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold inline-flex items-center gap-2 transition"
+          >
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-sky-600"></i>
+            <span>{{ t.trello_test_btn }}</span>
+          </button>
+
+          <button
+            type="submit"
+            class="h-10 px-5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-2 shadow-sm shadow-blue-600/20 transition"
+          >
+            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+            <span>{{ t.btn_save }}</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- 1-Click Two-Way Trello Sync Actions -->
+      <div class="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
+        <form method="post" action="{% url 'web-trello-sync-all' %}">
+          {% csrf_token %}
+          <button
+            type="submit"
+            {% if not ws.is_trello_ready %}disabled{% endif %}
+            class="h-9 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+          >
+            <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+            <span>{{ t.trello_sync_all_btn }}</span>
+          </button>
+        </form>
+
+        <form method="post" action="{% url 'web-trello-import' %}">
+          {% csrf_token %}
+          <button
+            type="submit"
+            {% if not ws.is_trello_ready %}disabled{% endif %}
+            class="h-9 px-4 rounded-xl border border-sky-300 dark:border-sky-500/40 bg-sky-50/70 dark:bg-sky-500/10 hover:bg-sky-100 disabled:opacity-45 text-sky-800 dark:text-sky-300 text-xs font-bold inline-flex items-center gap-1.5 transition"
+          >
+            <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i>
+            <span>{{ t.trello_import_btn }}</span>
+          </button>
+        </form>
       </div>
     </div>
 
-    <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-5 shadow-card flex items-center gap-4">
-      <span class="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-[#2563EB] dark:text-blue-400 inline-flex items-center justify-center shrink-0">
-        <i data-lucide="globe" class="w-5 h-5"></i>
-      </span>
-      <div class="min-w-0">
-        <div class="text-xs font-semibold text-slate-500">{{ t.qr_remote_label }}</div>
-        <div class="mt-0.5 font-mono text-sm font-bold text-[#2563EB] dark:text-blue-400 truncate tabular-nums">{{ remote_server_url|default:"-" }}</div>
+    <!-- TELEGRAM BOT PANEL (4 cols) -->
+    <div class="lg:col-span-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-4">
+      <div class="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <span class="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] inline-flex items-center justify-center shrink-0">
+          <i data-lucide="send" class="w-4 h-4"></i>
+        </span>
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Telegram Bot</h3>
+          <p class="text-xs text-slate-500">{% if is_rtl %}تنبيهات الأعطال والملخص اليومي{% else %}Issue alerts &amp; daily summary push{% endif %}</p>
+        </div>
+      </div>
+
+      <form method="post" action="{% url 'web-workspace-save' %}" class="space-y-3.5">
+        {% csrf_token %}
+        <input type="hidden" name="tab" value="integrations">
+        <input type="hidden" name="factory_name" value="{{ ws.effective_factory_name }}">
+        <input type="hidden" name="lan_server_url" value="{{ ws.effective_lan_url }}">
+        <input type="hidden" name="remote_server_url" value="{{ ws.effective_remote_url }}">
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Bot Token</label>
+          <input type="password" dir="ltr" name="telegram_bot_token" value="{{ ws.effective_telegram_token }}" placeholder="123456:ABC..." class="w-full h-10 px-3 text-xs font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Group Chat ID</label>
+          <input type="text" dir="ltr" name="telegram_group_chat_id" value="{{ ws.effective_telegram_chat_id }}" placeholder="-100..." class="w-full h-10 px-3 text-xs font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+        </div>
+
+        <div class="pt-2 flex flex-col gap-2">
+          <button type="submit" class="w-full h-10 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold">
+            {{ t.btn_save }}
+          </button>
+          <button type="submit" formaction="{% url 'web-telegram-test' %}" class="w-full h-9 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">
+            {% if is_rtl %}إرسال رسالة تجريبية{% else %}Send Test Message{% endif %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SLIDE-OVER DRAWER: ADD NEW TEAM MEMBER -->
+  <div x-cloak x-show="addDrawerOpen" class="fixed inset-0 z-50 overflow-hidden">
+    <div x-show="addDrawerOpen" x-transition.opacity @click="addDrawerOpen = false" class="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"></div>
+    <div class="fixed inset-y-0 end-0 max-w-full flex ps-10">
+      <div x-show="addDrawerOpen" x-transition class="w-screen max-w-lg bg-white dark:bg-[#111827] border-s border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
+        <div class="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ t.btn_add_member }}</h3>
+          <button type="button" @click="addDrawerOpen = false" class="h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <form method="post" action="{% url 'web-user-create' %}" class="flex-1 overflow-y-auto p-6 space-y-4">
+          {% csrf_token %}
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.login_username }} *</label>
+              <input type="text" dir="ltr" name="username" required class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.login_password }} *</label>
+              <input type="password" name="password" required minlength="4" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_first_name }}</label>
+              <input type="text" name="first_name" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_last_name }}</label>
+              <input type="text" name="last_name" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_role }}</label>
+              <select name="role" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+                {% for r_code, _ in role_choices %}
+                {% if r_code != 'ADMIN' or is_admin_role %}
+                <option value="{{ r_code }}" {% if r_code == 'TECHNICIAN' %}selected{% endif %}>{% enum_label 'role' r_code %}</option>
+                {% endif %}
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_job_title }}</label>
+              <input type="text" name="job_title" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_phone }}</label>
+              <input type="text" dir="ltr" name="phone" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_telegram_id }}</label>
+              <input type="text" dir="ltr" name="telegram_chat_id" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold mb-1.5">{{ t.rep_lang }}</label>
+            <select name="preferred_language" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+
+          <label class="flex items-center gap-2.5 text-xs font-semibold cursor-pointer pt-1">
+            <input type="checkbox" name="is_active_field_member" checked class="rounded border-slate-300 text-[#2563EB]">
+            <span>{{ t.user_in_roster }}</span>
+          </label>
+
+          <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800 flex justify-end gap-2">
+            <button type="button" @click="addDrawerOpen = false" class="h-9 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">{{ t.btn_cancel }}</button>
+            <button type="submit" class="h-9 px-5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold">{{ t.btn_create }}</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
 
-  <!-- Team Roster Table -->
-  <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden">
-    <div class="overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="bg-slate-50/80 dark:bg-[#090D16] border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-          <tr>
-            <th class="py-3.5 px-4 text-start">{{ t.att_technician }}</th>
-            <th class="py-3.5 px-4 text-start">{{ t.login_username }}</th>
-            <th class="py-3.5 px-4 text-start">Role</th>
-            <th class="py-3.5 px-4 text-start">Phone</th>
-            <th class="py-3.5 px-4 text-center">Roster</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
-          {% for m in members %}
-          <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-            <td class="py-3.5 px-4">
-              <div class="flex items-center gap-3">
-                <span class="h-8 w-8 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 text-xs font-bold inline-flex items-center justify-center shrink-0">
-                  {{ m|initials }}
-                </span>
-                <div>
-                  <div class="font-semibold text-slate-900 dark:text-white">{{ m.display_name }}</div>
-                  {% if m.job_title %}<div class="text-xs text-slate-500">{{ m.job_title }}</div>{% endif %}
-                </div>
-              </div>
-            </td>
-            <td class="py-3.5 px-4 font-mono text-xs text-slate-500">@{{ m.username }}</td>
-            <td class="py-3.5 px-4">{% status_pill 'role' m.role %}</td>
-            <td class="py-3.5 px-4 text-xs tabular-nums text-slate-500">{{ m.phone|default:"—" }}</td>
-            <td class="py-3.5 px-4 text-center">
-              {% if m.is_active_field_member %}
-              <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15"></span>
-              {% else %}
-              <span class="inline-flex h-2.5 w-2.5 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  <!-- SLIDE-OVER DRAWER: EDIT TEAM MEMBER -->
+  <div x-cloak x-show="editDrawerOpen" class="fixed inset-0 z-50 overflow-hidden">
+    <div x-show="editDrawerOpen" x-transition.opacity @click="editDrawerOpen = false" class="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"></div>
+    <div class="fixed inset-y-0 end-0 max-w-full flex ps-10">
+      <div x-show="editDrawerOpen" x-transition class="w-screen max-w-lg bg-white dark:bg-[#111827] border-s border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
+        <div class="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ t.btn_edit }} — <span class="font-mono" x-text="'@' + editUser.username"></span></h3>
+          <button type="button" @click="editDrawerOpen = false" class="h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <form method="post" :action="'/team/users/' + editUser.id + '/edit/'" class="flex-1 overflow-y-auto p-6 space-y-4">
+          {% csrf_token %}
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_first_name }}</label>
+              <input type="text" name="first_name" x-model="editUser.first_name" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_last_name }}</label>
+              <input type="text" name="last_name" x-model="editUser.last_name" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_role }}</label>
+              <select name="role" x-model="editUser.role" :disabled="editUser.is_self" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl disabled:opacity-60">
+                {% for r_code, _ in role_choices %}
+                {% if r_code != 'ADMIN' or is_admin_role %}
+                <option value="{{ r_code }}">{% enum_label 'role' r_code %}</option>
+                {% endif %}
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_job_title }}</label>
+              <input type="text" name="job_title" x-model="editUser.job_title" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_phone }}</label>
+              <input type="text" dir="ltr" name="phone" x-model="editUser.phone" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1.5">{{ t.user_telegram_id }}</label>
+              <input type="text" dir="ltr" name="telegram_chat_id" x-model="editUser.telegram_chat_id" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold mb-1.5">{{ t.rep_lang }}</label>
+            <select name="preferred_language" x-model="editUser.preferred_language" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold mb-1.5">{{ t.user_password_reset }}</label>
+            <input type="password" name="password" placeholder="••••••••" class="w-full h-10 px-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+          </div>
+
+          <div class="space-y-2 pt-1">
+            <label class="flex items-center gap-2.5 text-xs font-semibold cursor-pointer">
+              <input type="checkbox" name="is_active_field_member" :checked="editUser.is_active_field_member" class="rounded border-slate-300 text-[#2563EB]">
+              <span>{{ t.user_in_roster }}</span>
+            </label>
+            <label x-show="!editUser.is_self" class="flex items-center gap-2.5 text-xs font-semibold cursor-pointer">
+              <input type="checkbox" name="is_active" :checked="editUser.is_active" class="rounded border-slate-300 text-emerald-600">
+              <span>{{ t.user_active }}</span>
+            </label>
+          </div>
+
+          <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800 flex justify-end gap-2">
+            <button type="button" @click="editDrawerOpen = false" class="h-9 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">{{ t.btn_cancel }}</button>
+            <button type="submit" class="h-9 px-5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold">{{ t.btn_save }}</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function teamSettingsPage() {
+    const initialBoards = {{ trello_boards_json|default:"[]"|safe }};
+    return {
+      tab: '{{ tab }}',
+      addDrawerOpen: false,
+      editDrawerOpen: false,
+      editUser: { id: 0, username: '', first_name: '', last_name: '', role: 'TECHNICIAN', job_title: '', phone: '', telegram_chat_id: '', preferred_language: 'ar', is_active_field_member: true, is_active: true, is_self: false },
+      boards: initialBoards,
+      trelloKey: '{{ ws.trello_api_key|escapejs }}',
+      trelloToken: '{{ ws.trello_api_token|escapejs }}',
+      selectedBoardId: '{{ ws.trello_board_id|escapejs }}',
+      selectedBoardName: '{{ ws.trello_board_name|escapejs }}',
+      selectedListId: '{{ ws.trello_list_id|escapejs }}',
+      selectedListName: '{{ ws.trello_list_name|escapejs }}',
+      get currentLists() {
+        const b = this.boards.find((item) => item.id === this.selectedBoardId);
+        return b ? (b.lists || []) : [];
+      },
+      onBoardChange() {
+        const b = this.boards.find((item) => item.id === this.selectedBoardId);
+        this.selectedBoardName = b ? b.name : '';
+        if (b && b.lists && b.lists.length > 0) {
+          this.selectedListId = b.lists[0].id;
+          this.selectedListName = b.lists[0].name;
+        } else {
+          this.selectedListId = '';
+          this.selectedListName = '';
+        }
+      },
+      onListChange() {
+        const lst = this.currentLists.find((item) => item.id === this.selectedListId);
+        this.selectedListName = lst ? lst.name : '';
+      },
+      openEditUser(u) {
+        this.editUser = { ...u };
+        this.editDrawerOpen = true;
+        this.$nextTick(() => refreshLucideIcons());
+      },
+    };
+  }
+</script>
 {% endblock %}

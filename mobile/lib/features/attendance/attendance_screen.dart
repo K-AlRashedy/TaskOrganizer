@@ -455,7 +455,7 @@ class _TechnicianRosterCard extends StatelessWidget {
           ),
           const SizedBox(height: 13),
 
-          // 1-Tap Colored Segmented Status Chips Tray
+          // Symmetrical 3x2 Colored Segmented Status Grid (zero uneven wrap)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(5),
@@ -464,68 +464,96 @@ class _TechnicianRosterCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(13),
               border: Border.all(color: AppColors.border(isDark)),
             ),
-            child: Wrap(
-              spacing: 5,
-              runSpacing: 5,
-              children: AppConstants.attendanceStatuses.map((st) {
-                final selected = record.status == st;
-                final col = AppColors.forAttendanceStatus(st);
-                return Material(
-                  color: selected ? col : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: canEdit
-                        ? () {
-                            final nowTime =
-                                DateFormat('HH:mm:ss').format(DateTime.now());
-                            final absentish = st == 'ABSENT' ||
-                                st == 'LEAVE' ||
-                                st == 'DAY_OFF';
-                            onChanged(
-                              record.copyWith(
-                                status: st,
-                                checkInTime: absentish
-                                    ? null
-                                    : (record.checkInTime ?? nowTime),
-                                clearCheckInTime: absentish,
-                              ),
-                            );
-                          }
-                        : null,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: selected ? Colors.white : col,
-                              shape: BoxShape.circle,
-                            ),
+            child: Column(
+              children: [
+                for (var rowIdx = 0; rowIdx < 2; rowIdx++) ...[
+                  if (rowIdx > 0) const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      for (var colIdx = 0; colIdx < 3; colIdx++) ...[
+                        if (colIdx > 0) const SizedBox(width: 5),
+                        Expanded(
+                          child: Builder(
+                            builder: (context) {
+                              final st = AppConstants
+                                  .attendanceStatuses[rowIdx * 3 + colIdx];
+                              final selected = record.status == st;
+                              final col = AppColors.forAttendanceStatus(st);
+                              return Material(
+                                color: selected ? col : Colors.transparent,
+                                borderRadius: BorderRadius.circular(9),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: canEdit
+                                      ? () {
+                                          final nowTime = DateFormat('HH:mm:ss')
+                                              .format(DateTime.now());
+                                          final absentish = st == 'ABSENT' ||
+                                              st == 'LEAVE' ||
+                                              st == 'DAY_OFF';
+                                          onChanged(
+                                            record.copyWith(
+                                              status: st,
+                                              checkInTime: absentish
+                                                  ? null
+                                                  : (record.checkInTime ??
+                                                      nowTime),
+                                              clearCheckInTime: absentish,
+                                            ),
+                                          );
+                                        }
+                                      : null,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 8,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Container(
+                                          width: 6,
+                                          height: 6,
+                                          decoration: BoxDecoration(
+                                            color:
+                                                selected ? Colors.white : col,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Flexible(
+                                          child: Text(
+                                            L10nLabels.attendanceStatus(
+                                              l10n,
+                                              st,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: selected
+                                                  ? Colors.white
+                                                  : AppColors.textSecondary(
+                                                      isDark,
+                                                    ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                          const SizedBox(width: 5.5),
-                          Text(
-                            L10nLabels.attendanceStatus(l10n, st),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: selected
-                                  ? Colors.white
-                                  : AppColors.textSecondary(isDark),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      ],
+                    ],
                   ),
-                );
-              }).toList(),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 11),

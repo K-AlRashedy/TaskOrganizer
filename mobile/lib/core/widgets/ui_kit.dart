@@ -71,7 +71,7 @@ class AppCard extends StatelessWidget {
 }
 
 /// Executive 2x2 Bento KPI Card with tinted icon squircle, bold tabular number,
-/// contextual highlight border, and optional live mini progress bar.
+/// RTL-aware directional arrow, highlight ring, and optional live mini progress bar.
 class KpiBentoCard extends StatelessWidget {
   const KpiBentoCard({
     super.key,
@@ -83,6 +83,7 @@ class KpiBentoCard extends StatelessWidget {
     this.subtitle,
     this.highlightBorder = false,
     this.progress,
+    this.ltrValue = false,
   });
 
   final String title;
@@ -93,16 +94,32 @@ class KpiBentoCard extends StatelessWidget {
   final String? subtitle;
   final bool highlightBorder;
   final double? progress;
+  final bool ltrValue;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     final palette = AppColors.pillPalette(accent, isDark: isDark);
     final muted = AppColors.textSecondary(isDark);
 
+    final valueWidget = Text(
+      value,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 24,
+        fontWeight: FontWeight.w800,
+        height: 1.1,
+        letterSpacing: -0.5,
+        color: highlightBorder ? palette.text : AppColors.textPrimary(isDark),
+        fontFeatures: AppTheme.tabularNums,
+      ),
+    );
+
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(14),
       borderColor: highlightBorder
           ? accent.withValues(alpha: isDark ? 0.5 : 0.45)
           : AppColors.border(isDark),
@@ -125,32 +142,27 @@ class KpiBentoCard extends StatelessWidget {
                 child: Icon(icon, size: 18, color: palette.text),
               ),
               const Spacer(),
-              Icon(
-                Icons.arrow_outward_rounded,
-                size: 16,
-                color: muted.withValues(alpha: 0.55),
+              Transform.flip(
+                flipX: isRtl,
+                child: Icon(
+                  Icons.arrow_outward_rounded,
+                  size: 16,
+                  color: muted.withValues(alpha: 0.55),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.w800,
-                  height: 1.1,
-                  letterSpacing: -0.6,
-                  color: highlightBorder
-                      ? palette.text
-                      : AppColors.textPrimary(isDark),
-                  fontFeatures: AppTheme.tabularNums,
-                ),
-              ),
+              if (ltrValue)
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: valueWidget,
+                )
+              else
+                valueWidget,
               const SizedBox(height: 4),
               Text(
                 title,
@@ -191,7 +203,7 @@ class KpiBentoCard extends StatelessWidget {
   }
 }
 
-/// Clean minimal Empty State card with tinted icon squircle, title, subtitle & optional CTA.
+/// Full-width centered Empty State card with tinted icon squircle, title, subtitle & optional CTA.
 class EmptyStateView extends StatelessWidget {
   const EmptyStateView({
     super.key,
@@ -216,52 +228,150 @@ class EmptyStateView extends StatelessWidget {
     final palette = AppColors.pillPalette(accent, isDark: isDark);
     final muted = AppColors.textSecondary(isDark);
 
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 34),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: palette.bg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: palette.dot.withValues(alpha: 0.16)),
-            ),
-            child: Icon(icon, size: 26, color: palette.text),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          if (subtitle != null && subtitle!.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              subtitle!,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: muted, height: 1.4),
-            ),
-          ],
-          if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 18),
-            FilledButton.icon(
-              onPressed: onAction,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+    return SizedBox(
+      width: double.infinity,
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: palette.bg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: palette.dot.withValues(alpha: 0.16)),
               ),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: Text(actionLabel!),
+              child: Icon(icon, size: 25, color: palette.text),
             ),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (subtitle != null && subtitle!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                subtitle!,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: muted, height: 1.4),
+              ),
+            ],
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onAction,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                ),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: Text(actionLabel!),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
+    );
+  }
+}
+
+/// Clean modern segmented control replacing Material 3's bulky lavender SegmentedButton.
+class AppSegmentedControl<T> extends StatelessWidget {
+  const AppSegmentedControl({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<({T value, String label})> options;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.subtle(isDark),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: AppColors.border(isDark)),
+      ),
+      child: Row(
+        children: options.map((opt) {
+          final isSelected = opt.value == selected;
+          return Expanded(
+            child: Material(
+              color: isSelected ? AppColors.primaryBlue : Colors.transparent,
+              borderRadius: BorderRadius.circular(9.5),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => onChanged(opt.value),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  child: Text(
+                    opt.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: isSelected
+                          ? Colors.white
+                          : AppColors.textSecondary(isDark),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
+/// Clean external field label wrapper (prevents floating Material label clipping on Arabic text).
+class LabeledField extends StatelessWidget {
+  const LabeledField({
+    super.key,
+    required this.label,
+    required this.child,
+  });
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textSecondary(isDark),
+            ),
+          ),
+        ),
+        child,
+      ],
     );
   }
 }
