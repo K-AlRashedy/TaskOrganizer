@@ -991,15 +991,20 @@
             this.$nextTick(() => {
               const box = document.getElementById('qr-canvas-box');
               if (box && window.QRCode) {
-                box.innerHTML = '';
-                new QRCode(box, {
-                  text: '{{ qr_payload_json|escapejs }}',
-                  width: 204,
-                  height: 204,
-                  colorDark: '#0F172A',
-                  colorLight: '#FFFFFF',
-                });
-                this.qrRendered = true;
+                try {
+                  box.innerHTML = '';
+                  new QRCode(box, {
+                    text: '{{ qr_payload_json|escapejs }}',
+                    width: 220,
+                    height: 220,
+                    colorDark: '#0F172A',
+                    colorLight: '#FFFFFF',
+                    correctLevel: QRCode.CorrectLevel.M,
+                  });
+                  this.qrRendered = true;
+                } catch (e) {
+                  console.error('QR generation failed:', e);
+                }
               }
               refreshLucideIcons();
             });

@@ -4,10 +4,10 @@ class AppConstants {
   static const String defaultLanUrl = 'http://10.3.16.11:8000';
   static const String defaultRemoteUrl = 'https://sr-test.tail49059a.ts.net';
 
-  static const Duration lanProbeTimeout = Duration(milliseconds: 1000);
-  static const Duration remoteProbeTimeout = Duration(milliseconds: 3500);
-  static const Duration apiConnectTimeout = Duration(seconds: 8);
-  static const Duration apiReceiveTimeout = Duration(seconds: 25);
+  static const Duration lanProbeTimeout = Duration(milliseconds: 1500);
+  static const Duration remoteProbeTimeout = Duration(seconds: 12);
+  static const Duration apiConnectTimeout = Duration(seconds: 15);
+  static const Duration apiReceiveTimeout = Duration(seconds: 35);
 
   static const String prefLanUrl = 'server_lan_url';
   static const String prefRemoteUrl = 'server_remote_url';

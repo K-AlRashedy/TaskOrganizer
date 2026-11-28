@@ -57,13 +57,17 @@ class ApiClient {
     return '$base/api/v1';
   }
 
-  /// Resolves relative media URLs or rewrites host to currently active LAN/Remote URL if needed.
+  /// Resolves relative media URLs or rewrites /media/ host to currently active LAN/Remote URL.
   String resolveMediaUrl(String? rawUrl) {
     if (rawUrl == null || rawUrl.isEmpty) return '';
+    final base = _connectionManager.currentStatus.effectiveBaseUrl;
     if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+      final uri = Uri.tryParse(rawUrl);
+      if (uri != null && uri.path.startsWith('/media/') && base.isNotEmpty) {
+        return '$base${uri.path}${uri.hasQuery ? '?${uri.query}' : ''}';
+      }
       return rawUrl;
     }
-    final base = _connectionManager.currentStatus.effectiveBaseUrl;
     if (rawUrl.startsWith('/')) return '$base$rawUrl';
     return '$base/$rawUrl';
   }
@@ -71,8 +75,9 @@ class ApiClient {
   InterceptorsWrapper _buildInterceptor() {
     return InterceptorsWrapper(
       onRequest: (options, handler) async {
-        // Resolve endpoint first if never checked yet
-        if (_connectionManager.currentStatus.mode == ConnectionMode.checking) {
+        // Resolve endpoint first if never checked yet or currently marked offline
+        final mode = _connectionManager.currentStatus.mode;
+        if (mode == ConnectionMode.checking || mode == ConnectionMode.offline) {
           await _connectionManager.resolveActiveEndpoint();
         }
         options.baseUrl = _apiBaseUrl();
@@ -97,9 +102,11 @@ class ApiClient {
             err.type == DioExceptionType.receiveTimeout ||
             err.type == DioExceptionType.sendTimeout;
 
+        final currentMode = _connectionManager.currentStatus.mode;
         if (isNetworkFailure &&
             req.extra['retried_failover'] != true &&
-            _connectionManager.currentStatus.mode == ConnectionMode.lan) {
+            (currentMode == ConnectionMode.lan ||
+                currentMode == ConnectionMode.offline)) {
           final switched = await _connectionManager.failoverToRemote();
           if (switched) {
             final retryOptions = req.copyWith(

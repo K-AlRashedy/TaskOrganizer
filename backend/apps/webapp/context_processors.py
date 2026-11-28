@@ -65,13 +65,22 @@ def webapp_context(request) -> dict:
             )
 
         if can_view_team:
-            qr_lan = lan_url_eff or request.build_absolute_uri("/").rstrip("/")
+            req_origin = request.build_absolute_uri("/").rstrip("/")
+            req_host = (request.get_host() or "").split(":")[0].lower()
+            is_remote_host = req_host.endswith(".ts.net") or (
+                request.is_secure()
+                and not req_host.startswith(("10.", "192.168.", "172.", "127.", "localhost"))
+            )
+            qr_lan = lan_url_eff or ("" if is_remote_host else req_origin)
+            qr_remote = remote_url_eff or (req_origin if is_remote_host else "")
+            # Pure ASCII JSON keeps the QR code low-density and avoids qrcode.min.js UTF-8 BOM issues
             qr_payload_json = json.dumps(
                 {
                     "lan_url": qr_lan,
-                    "remote_url": remote_url_eff,
-                    "factory_name": factory_name,
-                }
+                    "remote_url": qr_remote,
+                },
+                ensure_ascii=True,
+                separators=(",", ":"),
             )
 
     toast_messages = [

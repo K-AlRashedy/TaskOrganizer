@@ -13,6 +13,7 @@ import 'package:industrial_proj_mgmt/core/l10n/generated/app_localizations.dart'
 import 'package:industrial_proj_mgmt/core/sync/photo_compressor.dart';
 import 'package:industrial_proj_mgmt/core/theme/app_theme.dart';
 import 'package:industrial_proj_mgmt/features/auth/login_screen.dart';
+import 'package:industrial_proj_mgmt/features/auth/qr_scanner_screen.dart';
 import 'package:industrial_proj_mgmt/features/chat/chat_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -299,5 +300,24 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.chat_bubble_rounded));
     expect(selected, 2);
+  });
+
+  test('ScannedServerConfig.tryParse handles BOM JSON, plain URLs, and query params', () {
+    final bomJson = ScannedServerConfig.tryParse(
+      '\uFEFF{"lan_url":"http://10.3.16.11:8000","remote_url":"https://sr-test.tail49059a.ts.net"}',
+    );
+    expect(bomJson, isNotNull);
+    expect(bomJson!.lanUrl, 'http://10.3.16.11:8000');
+    expect(bomJson.remoteUrl, 'https://sr-test.tail49059a.ts.net');
+
+    final plainRemote =
+        ScannedServerConfig.tryParse('https://sr-test.tail49059a.ts.net/dashboard/');
+    expect(plainRemote, isNotNull);
+    expect(plainRemote!.remoteUrl, 'https://sr-test.tail49059a.ts.net');
+    expect(plainRemote.lanUrl, '');
+
+    final plainLan = ScannedServerConfig.tryParse('http://10.3.16.11:8000/');
+    expect(plainLan, isNotNull);
+    expect(plainLan!.lanUrl, 'http://10.3.16.11:8000');
   });
 }

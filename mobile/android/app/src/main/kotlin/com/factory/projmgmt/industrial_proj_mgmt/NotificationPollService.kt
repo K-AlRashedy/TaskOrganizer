@@ -162,12 +162,16 @@ class NotificationPollService : Service() {
 
     private fun fetchNotifications(baseUrl: String, token: String, sinceId: Long): JSONObject? {
         var conn: HttpURLConnection? = null
+        val isLocalLan = baseUrl.startsWith("http://10.") ||
+            baseUrl.startsWith("http://192.168.") ||
+            baseUrl.startsWith("http://172.") ||
+            baseUrl.startsWith("http://127.")
         return try {
             val url = URL("$baseUrl/api/v1/notifications/?since_id=$sinceId&limit=10")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 3500
-                readTimeout = 4500
+                connectTimeout = if (isLocalLan) 1500 else 10000
+                readTimeout = if (isLocalLan) 2500 else 12000
                 setRequestProperty("Authorization", "Bearer $token")
                 setRequestProperty("Accept", "application/json")
             }

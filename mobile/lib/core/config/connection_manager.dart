@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -102,13 +103,14 @@ class ConnectionStatus {
 }
 
 /// Smart Dual-URL Connection Manager:
-/// Step 1: Probes LAN URL with strict 1000ms timeout (zero external bandwidth, ultra-fast uploads).
-/// Step 2: Falls back to Tailscale Funnel Remote HTTPS URL with 3500ms timeout.
-/// Step 3: Sets ConnectionMode.offline if both fail.
-/// Supports transparent live LAN -> Remote auto-failover when leaving factory Wi-Fi.
+/// - Launches LAN probe (strict 1500ms connect+receive timeout) and Remote Tailscale
+///   Funnel HTTPS probe (12s timeout for cold 4G TLS handshake) IN PARALLEL.
+/// - Immediately prefers LAN if reachable within 1500ms; otherwise seamlessly adopts
+///   the already-in-flight Remote Tailscale HTTPS connection with zero wasted wait.
+/// - Automatically re-resolves when switching between Factory Wi-Fi and 4G Mobile Data.
 class ConnectionManager extends StateNotifier<ConnectionStatus> {
-  ConnectionManager(this._prefs, {Dio? probeDio})
-      : _probeDio = probeDio ?? Dio(),
+  ConnectionManager(this._prefs, {Dio? probeDio, bool listenConnectivity = true})
+      : _injectedProbeDio = probeDio,
         super(
           ConnectionStatus(
             lanUrl: _normalizeUrl(
@@ -121,13 +123,40 @@ class ConnectionManager extends StateNotifier<ConnectionStatus> {
             ),
             mode: ConnectionMode.checking,
           ),
-        );
+        ) {
+    if (listenConnectivity && probeDio == null) {
+      _startConnectivityWatcher();
+    }
+  }
 
   final SharedPreferences _prefs;
-  final Dio _probeDio;
+  final Dio? _injectedProbeDio;
   Future<ConnectionMode>? _inflightProbe;
+  StreamSubscription<List<ConnectivityResult>>? _connSub;
+  String _lastNetworkSignature = '';
 
   ConnectionStatus get currentStatus => state;
+
+  void _startConnectivityWatcher() {
+    try {
+      _connSub = Connectivity().onConnectivityChanged.listen((results) {
+        final sig = results.map((r) => r.name).toList()..sort();
+        final joined = sig.join(',');
+        if (joined == _lastNetworkSignature) return;
+        _lastNetworkSignature = joined;
+
+        final hasNet = results.any((r) => r != ConnectivityResult.none);
+        if (!hasNet) {
+          markOffline();
+        } else {
+          // Switching Wi-Fi <-> 4G: immediately re-resolve LAN vs Tailscale Remote
+          unawaited(resolveActiveEndpoint());
+        }
+      });
+    } catch (_) {
+      // Safe fallback in test / non-plugin environments
+    }
+  }
 
   static String _normalizeUrl(String raw) {
     final trimmed = raw.trim();
@@ -168,16 +197,28 @@ class ConnectionManager extends StateNotifier<ConnectionStatus> {
       );
     }
 
+    final dio = _injectedProbeDio ??
+        Dio(
+          BaseOptions(
+            connectTimeout: timeout,
+            sendTimeout: timeout,
+            receiveTimeout: timeout,
+            headers: const {'Accept': 'application/json'},
+          ),
+        );
+
     final sw = Stopwatch()..start();
     try {
-      final resp = await _probeDio.get<Map<String, dynamic>>(
-        '$clean/api/v1/health/',
-        options: Options(
-          sendTimeout: timeout,
-          receiveTimeout: timeout,
-          validateStatus: (code) => code != null && code < 500,
-        ),
-      );
+      final resp = await dio
+          .get<Map<String, dynamic>>(
+            '$clean/api/v1/health/',
+            options: Options(
+              sendTimeout: timeout,
+              receiveTimeout: timeout,
+              validateStatus: (code) => code != null && code < 500,
+            ),
+          )
+          .timeout(timeout + const Duration(milliseconds: 600));
       sw.stop();
       if (resp.statusCode == 200 && resp.data?['status'] == 'ok') {
         return EndpointPingResult(
@@ -193,6 +234,13 @@ class ConnectionManager extends StateNotifier<ConnectionStatus> {
         latencyMs: sw.elapsedMilliseconds,
         errorMessage: 'HTTP ${resp.statusCode}',
       );
+    } on TimeoutException {
+      sw.stop();
+      return EndpointPingResult(
+        url: clean,
+        reachable: false,
+        errorMessage: 'timeout',
+      );
     } on DioException catch (e) {
       sw.stop();
       return EndpointPingResult(
@@ -207,10 +255,15 @@ class ConnectionManager extends StateNotifier<ConnectionStatus> {
         reachable: false,
         errorMessage: e.toString(),
       );
+    } finally {
+      if (_injectedProbeDio == null) {
+        dio.close(force: true);
+      }
     }
   }
 
-  /// Resolves the best active endpoint following strict LAN -> Remote -> Offline order.
+  /// Resolves the best active endpoint: prefers LAN (1.5s cap), falls back seamlessly
+  /// to already-in-flight Remote Tailscale HTTPS (up to 12s for 4G cold TLS handshake).
   Future<ConnectionMode> resolveActiveEndpoint() {
     if (_inflightProbe != null) return _inflightProbe!;
     _inflightProbe = _doResolve().whenComplete(() => _inflightProbe = null);
@@ -218,12 +271,20 @@ class ConnectionManager extends StateNotifier<ConnectionStatus> {
   }
 
   Future<ConnectionMode> _doResolve() async {
-    // Step 1: LAN probe (strict 1000ms)
-    if (state.lanUrl.isNotEmpty) {
-      final lanRes = await _probeEndpoint(
-        state.lanUrl,
-        AppConstants.lanProbeTimeout,
-      );
+    final lanUrl = state.lanUrl;
+    final remoteUrl = state.remoteUrl;
+
+    // Launch BOTH probes in parallel so Remote Tailscale TLS handshake warms up
+    // while LAN is checked (zero wasted time when on 4G mobile data!).
+    final Future<EndpointPingResult>? lanFuture = lanUrl.isNotEmpty
+        ? _probeEndpoint(lanUrl, AppConstants.lanProbeTimeout)
+        : null;
+    final Future<EndpointPingResult>? remoteFuture = remoteUrl.isNotEmpty
+        ? _probeEndpoint(remoteUrl, AppConstants.remoteProbeTimeout)
+        : null;
+
+    if (lanFuture != null) {
+      final lanRes = await lanFuture;
       if (lanRes.reachable) {
         state = state.copyWith(
           mode: ConnectionMode.lan,
@@ -236,12 +297,8 @@ class ConnectionManager extends StateNotifier<ConnectionStatus> {
       }
     }
 
-    // Step 2: Remote Tailscale Funnel probe (3500ms)
-    if (state.remoteUrl.isNotEmpty) {
-      final remoteRes = await _probeEndpoint(
-        state.remoteUrl,
-        AppConstants.remoteProbeTimeout,
-      );
+    if (remoteFuture != null) {
+      final remoteRes = await remoteFuture;
       if (remoteRes.reachable) {
         state = state.copyWith(
           mode: ConnectionMode.remote,
@@ -255,7 +312,6 @@ class ConnectionManager extends StateNotifier<ConnectionStatus> {
       }
     }
 
-    // Step 3: Offline
     state = state.copyWith(
       mode: ConnectionMode.offline,
       clearActiveBaseUrl: true,
@@ -352,6 +408,12 @@ class ConnectionManager extends StateNotifier<ConnectionStatus> {
     }
 
     return DualPingReport(lan: lanRes, remote: remoteRes);
+  }
+
+  @override
+  void dispose() {
+    _connSub?.cancel();
+    super.dispose();
   }
 }
 
