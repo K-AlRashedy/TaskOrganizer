@@ -9,6 +9,7 @@ import '../../core/l10n/l10n_helpers.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
+import '../../core/widgets/shimmer_skeleton.dart';
 import '../auth/auth_provider.dart';
 import '../projects/projects_provider.dart';
 import 'attendance_provider.dart';
@@ -206,7 +207,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 // Technician Cards
                 Expanded(
                   child: _loadingDaily
-                      ? const Center(child: CircularProgressIndicator())
+                      ? const SkeletonCardList(itemCount: 4)
                       : _records.isEmpty
                           ? Center(child: Text(l10n.noAttendanceData))
                           : RefreshIndicator(
@@ -509,8 +510,7 @@ class _MonthlyReportTab extends ConsumerWidget {
                   ),
                 )
               : reportAsync.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
+                  loading: () => const SkeletonCardList(itemCount: 4),
                   error: (_, __) => Center(
                     child: OutlinedButton(
                       onPressed: () => ref.invalidate(

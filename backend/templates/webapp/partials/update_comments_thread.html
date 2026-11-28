@@ -1,0 +1,31 @@
+{% load webapp_tags %}
+<div class="space-y-2.5">
+  {% for c in comments %}
+  <div class="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] text-xs">
+    <div class="flex items-center justify-between gap-2">
+      <span class="font-semibold text-[#0F172A] dark:text-white">{{ c.author.display_name }}</span>
+      <span class="text-[11px] text-[#64748B] tabular-nums">{{ c.created_at|date:"Y-m-d H:i" }}</span>
+    </div>
+    <p class="mt-1 text-[#334155] dark:text-slate-300 leading-relaxed">{{ c.body }}</p>
+  </div>
+  {% endfor %}
+
+  <form
+    hx-post="{% url 'web-comment-create' update.id %}"
+    hx-target="#comments-box-{{ update.id }}"
+    hx-swap="innerHTML"
+    class="flex items-center gap-2 pt-1"
+  >
+    {% csrf_token %}
+    <input
+      type="text"
+      name="body"
+      required
+      placeholder="{{ t.comment_placeholder }}"
+      class="flex-1 h-9 px-3 text-xs bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
+    >
+    <button type="submit" class="h-9 px-3.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium shrink-0">
+      {{ t.comment_post }}
+    </button>
+  </form>
+</div>

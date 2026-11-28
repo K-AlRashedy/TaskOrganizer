@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% load webapp_tags %}
+
+{% block title %}{{ t.team_title }}{% endblock %}
+{% block topbar_breadcrumb %}{{ t.nav_team_settings }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-bold tracking-tight">{{ t.team_title }}</h1>
+      <p class="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">{{ t.team_members_heading }}</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        @click="$dispatch('open-qr-modal')"
+        class="h-9 px-3.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium inline-flex items-center gap-1.5"
+      >
+        {{ t.nav_mobile_qr }}
+      </button>
+      {% if request.user.is_staff or request.user.is_superuser %}
+      <a
+        href="/admin/accounts/user/"
+        target="_blank"
+        class="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5"
+      >
+        {{ t.nav_admin_panel }}
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-[#F8FAFC] dark:bg-[#090D16] border-b border-[#E2E8F0] dark:border-[#1F2937] text-xs font-medium text-[#64748B]">
+          <tr>
+            <th class="py-3 px-4 text-start">{{ t.att_technician }}</th>
+            <th class="py-3 px-4 text-start">{{ t.login_username }}</th>
+            <th class="py-3 px-4 text-start">Role</th>
+            <th class="py-3 px-4 text-start">Phone</th>
+            <th class="py-3 px-4 text-center">Roster</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#1F2937]">
+          {% for m in members %}
+          <tr class="hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40">
+            <td class="py-3 px-4">
+              <div class="flex items-center gap-2.5">
+                <span class="h-7 w-7 rounded-full bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 text-[11px] font-semibold inline-flex items-center justify-center">
+                  {{ m|initials }}
+                </span>
+                <div>
+                  <div class="font-medium">{{ m.display_name }}</div>
+                  {% if m.job_title %}<div class="text-xs text-[#64748B]">{{ m.job_title }}</div>{% endif %}
+                </div>
+              </div>
+            </td>
+            <td class="py-3 px-4 font-mono text-xs text-[#64748B]">@{{ m.username }}</td>
+            <td class="py-3 px-4">{% status_pill 'role' m.role %}</td>
+            <td class="py-3 px-4 text-xs tabular-nums text-[#64748B]">{{ m.phone|default:"—" }}</td>
+            <td class="py-3 px-4 text-center">
+              {% if m.is_active_field_member %}
+              <span class="h-2 w-2 rounded-full bg-[#10B981] inline-block"></span>
+              {% else %}
+              <span class="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-700 inline-block"></span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

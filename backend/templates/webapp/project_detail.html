@@ -1,0 +1,316 @@
+{% extends "base.html" %}
+{% load webapp_tags %}
+
+{% block title %}{{ project.code }} — {{ project.title }}{% endblock %}
+{% block topbar_breadcrumb %}
+  <a href="{% url 'web-projects' %}" class="text-[#64748B] hover:text-[#0F172A] dark:hover:text-white">{{ t.nav_projects }}</a>
+  <span class="text-[#CBD5E1] dark:text-slate-700">/</span>
+  <span class="font-mono text-xs tabular-nums">{{ project.code }}</span>
+{% endblock %}
+
+{% block content %}
+<div
+  x-data="{ tab: '{{ active_tab }}', taskDrawerOpen: false, editDrawerOpen: false, saving: false }"
+  @open-edit-project.window="editDrawerOpen = true"
+  class="space-y-6"
+>
+  <!-- Executive Header Card -->
+  {% include "webapp/partials/project_header_card.html" %}
+
+  <!-- Clean Tabbed Navigation -->
+  <div class="border-b border-[#E2E8F0] dark:border-[#1F2937] flex items-center justify-between gap-4">
+    <div class="flex items-center gap-6 text-sm font-medium">
+      <button
+        type="button"
+        @click="tab = 'tasks'"
+        :class="tab === 'tasks' ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'"
+        class="pb-3 border-b-2 transition-colors"
+      >
+        {{ t.tab_tasks }}
+      </button>
+      <button
+        type="button"
+        @click="tab = 'timeline'"
+        :class="tab === 'timeline' ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'"
+        class="pb-3 border-b-2 transition-colors"
+      >
+        {{ t.tab_timeline }} <span class="ms-1 text-xs tabular-nums opacity-75">({{ updates|length }})</span>
+      </button>
+      <button
+        type="button"
+        @click="tab = 'overview'"
+        :class="tab === 'overview' ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'"
+        class="pb-3 border-b-2 transition-colors"
+      >
+        {{ t.tab_overview }}
+      </button>
+    </div>
+
+    {% if can_manage_projects %}
+    <button
+      x-show="tab === 'tasks'"
+      type="button"
+      @click="taskDrawerOpen = true"
+      class="mb-2 h-8 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5"
+    >
+      + {{ t.add_task }}
+    </button>
+    {% endif %}
+  </div>
+
+  <!-- TAB 1: Tasks & Stages -->
+  <div x-show="tab === 'tasks'" id="project-tasks-panel">
+    {% include "webapp/partials/project_tasks_panel.html" %}
+  </div>
+
+  <!-- TAB 2: Site Timeline & Photos -->
+  <div x-cloak x-show="tab === 'timeline'" class="space-y-4">
+    {% for u in updates %}
+    <div x-data="{ openComments: {% if u.comments.all %}true{% else %}false{% endif %} }" class="p-5 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] space-y-3.5">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="h-8 w-8 rounded-full bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 text-xs font-semibold inline-flex items-center justify-center">
+            {{ u.author|initials }}
+          </span>
+          <div>
+            <div class="text-sm font-semibold">{{ u.author.display_name }}</div>
+            <div class="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+              {{ u.happened_at|date:"Y-m-d H:i" }}
+              {% if u.location_note %} • {{ u.location_note }}{% endif %}
+              {% if u.task %} • {{ u.task.title }}{% endif %}
+            </div>
+          </div>
+        </div>
+        {% status_pill 'update_type' u.update_type %}
+      </div>
+
+      <p class="text-sm text-[#1E293B] dark:text-slate-200 leading-relaxed whitespace-pre-line">{{ u.description }}</p>
+
+      {% if u.photos.all %}
+      <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 pt-1">
+        {% for ph in u.photos.all %}
+        <button
+          type="button"
+          @click="$dispatch('open-lightbox', { url: '{{ ph.image.url }}', caption: '{{ ph.caption|escapejs }}' })"
+          class="group relative aspect-square rounded-xl overflow-hidden border border-[#E2E8F0] dark:border-[#1F2937] bg-[#F1F5F9] dark:bg-slate-800"
+        >
+          <img src="{% if ph.thumbnail %}{{ ph.thumbnail.url }}{% else %}{{ ph.image.url }}{% endif %}" alt="{{ ph.caption }}" class="h-full w-full object-cover group-hover:scale-105 transition-transform duration-200">
+          <span class="absolute bottom-1.5 start-1.5 px-2 py-0.5 rounded-full bg-slate-950/75 text-white text-[10px] font-medium">
+            {% enum_label 'photo_tag' ph.photo_tag %}
+          </span>
+        </button>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="pt-2 border-t border-[#F1F5F9] dark:border-slate-800/80">
+        <button
+          type="button"
+          @click="openComments = !openComments"
+          class="text-xs font-medium text-[#64748B] hover:text-[#2563EB] inline-flex items-center gap-1.5"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>{{ t.comments_label }}</span>
+        </button>
+
+        <div x-show="openComments" id="comments-box-{{ u.id }}" class="mt-3">
+          {% include "webapp/partials/update_comments_thread.html" with update=u comments=u.comments.all %}
+        </div>
+      </div>
+    </div>
+    {% empty %}
+    <div class="p-12 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] text-center">
+      <p class="text-sm font-semibold">{{ t.empty_updates_title }}</p>
+      <p class="mt-1 text-xs text-[#64748B]">{{ t.empty_updates_sub }}</p>
+      {% if can_log_updates %}
+      <button type="button" @click="$dispatch('open-update-drawer', { projectId: {{ project.id }} })" class="mt-4 h-9 px-4 rounded-lg bg-[#2563EB] text-white text-xs font-medium">
+        + {{ t.btn_log_update }}
+      </button>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- TAB 3: Overview & Team -->
+  <div x-cloak x-show="tab === 'overview'" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div class="lg:col-span-8 p-6 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] space-y-4">
+      <h3 class="text-sm font-semibold">{{ t.project_description }}</h3>
+      <p class="text-sm text-[#334155] dark:text-slate-300 leading-relaxed whitespace-pre-line">{{ project.description|default:t.no_data }}</p>
+    </div>
+
+    <div class="lg:col-span-4 p-6 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] space-y-4 text-xs">
+      <div class="flex justify-between py-1.5 border-b border-[#F1F5F9] dark:border-slate-800">
+        <span class="text-[#64748B]">{{ t.project_category }}</span>
+        <span class="font-medium">{% enum_label 'category' project.category %}</span>
+      </div>
+      <div class="flex justify-between py-1.5 border-b border-[#F1F5F9] dark:border-slate-800">
+        <span class="text-[#64748B]">{{ t.project_start_date }}</span>
+        <span class="font-medium tabular-nums">{{ project.start_date|date:"Y-m-d"|default:"—" }}</span>
+      </div>
+      <div class="flex justify-between py-1.5 border-b border-[#F1F5F9] dark:border-slate-800">
+        <span class="text-[#64748B]">{{ t.project_target_date }}</span>
+        <span class="font-medium tabular-nums">{{ project.target_date|date:"Y-m-d"|default:"—" }}</span>
+      </div>
+      <div class="flex justify-between py-1.5 border-b border-[#F1F5F9] dark:border-slate-800">
+        <span class="text-[#64748B]">{{ t.project_lead }}</span>
+        <span class="font-medium">{{ project.lead_engineer.display_name|default:"—" }}</span>
+      </div>
+      <div>
+        <div class="text-[#64748B] mb-2">{{ t.project_members }}</div>
+        <div class="flex flex-wrap gap-1.5">
+          {% for m in project.assigned_members.all %}
+          <span class="px-2.5 py-1 rounded-full bg-[#F1F5F9] dark:bg-slate-800 font-medium">{{ m.display_name }}</span>
+          {% empty %}
+          <span>—</span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-Over Drawer: Add Task -->
+  {% if can_manage_projects %}
+  <div x-cloak x-show="taskDrawerOpen" class="fixed inset-0 z-50 overflow-hidden">
+    <div x-show="taskDrawerOpen" x-transition.opacity @click="taskDrawerOpen = false" class="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"></div>
+    <div class="fixed inset-y-0 end-0 max-w-full flex ps-10">
+      <div x-show="taskDrawerOpen" x-transition class="w-screen max-w-md bg-white dark:bg-[#111827] border-s border-[#E2E8F0] dark:border-[#1F2937] shadow-2xl flex flex-col">
+        <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1F2937] flex items-center justify-between">
+          <h3 class="text-base font-semibold">{{ t.add_task }}</h3>
+          <button type="button" @click="taskDrawerOpen = false" class="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] dark:hover:bg-slate-800">✕</button>
+        </div>
+        <form
+          hx-post="{% url 'web-task-create' project.id %}"
+          hx-target="#project-tasks-panel"
+          hx-swap="innerHTML"
+          @htmx:after-request="if($event.detail.successful) { taskDrawerOpen = false; $el.reset(); }"
+          class="flex-1 overflow-y-auto p-6 space-y-4"
+        >
+          {% csrf_token %}
+          <div>
+            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.task_title }} *</label>
+            <input type="text" name="title" required class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.task_stage }}</label>
+              <select name="stage" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+                {% for st_code, _ in stages %}
+                <option value="{{ st_code }}">{% enum_label 'stage' st_code %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.task_weight }}</label>
+              <input type="number" name="weight" value="2" min="1" max="20" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg tabular-nums">
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.task_due_date }}</label>
+            <input type="date" name="due_date" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg tabular-nums">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.task_assignees }}</label>
+            <div class="max-h-40 overflow-y-auto p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-[#F8FAFC] dark:bg-[#090D16] space-y-1.5">
+              {% for u in team_users %}
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" name="assigned_to" value="{{ u.id }}" class="rounded border-slate-300 text-[#2563EB]">
+                <span>{{ u.display_name }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="pt-3 border-t border-[#E2E8F0] dark:border-[#1F2937] flex justify-end gap-2">
+            <button type="button" @click="taskDrawerOpen = false" class="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] text-xs font-medium">{{ t.btn_cancel }}</button>
+            <button type="submit" class="h-9 px-4 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium">{{ t.add_task }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-Over Drawer: Edit Project -->
+  <div x-cloak x-show="editDrawerOpen" class="fixed inset-0 z-50 overflow-hidden">
+    <div x-show="editDrawerOpen" x-transition.opacity @click="editDrawerOpen = false" class="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"></div>
+    <div class="fixed inset-y-0 end-0 max-w-full flex ps-10">
+      <div x-show="editDrawerOpen" x-transition class="w-screen max-w-lg bg-white dark:bg-[#111827] border-s border-[#E2E8F0] dark:border-[#1F2937] shadow-2xl flex flex-col">
+        <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1F2937] flex items-center justify-between">
+          <h3 class="text-base font-semibold">{{ t.btn_edit }} — {{ project.code }}</h3>
+          <button type="button" @click="editDrawerOpen = false" class="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] dark:hover:bg-slate-800">✕</button>
+        </div>
+        <form method="post" action="{% url 'web-project-edit' project.id %}" class="flex-1 overflow-y-auto p-6 space-y-4">
+          {% csrf_token %}
+          <div>
+            <label class="block text-xs font-medium mb-1.5">{{ t.project_title }}</label>
+            <input type="text" name="title" value="{{ project.title }}" required class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1.5">{{ t.project_location }}</label>
+            <input type="text" name="location" value="{{ project.location }}" required class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium mb-1.5">{{ t.project_category }}</label>
+              <select name="category" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+                {% for c_val, _ in categories %}
+                <option value="{{ c_val }}" {% if c_val == project.category %}selected{% endif %}>{% enum_label 'category' c_val %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium mb-1.5">{{ t.project_priority }}</label>
+              <select name="priority" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+                {% for p_val, _ in priorities %}
+                <option value="{{ p_val }}" {% if p_val == project.priority %}selected{% endif %}>{% enum_label 'priority' p_val %}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium mb-1.5">{{ t.project_start_date }}</label>
+              <input type="date" name="start_date" value="{{ project.start_date|date:'Y-m-d' }}" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg tabular-nums">
+            </div>
+            <div>
+              <label class="block text-xs font-medium mb-1.5">{{ t.project_target_date }}</label>
+              <input type="date" name="target_date" value="{{ project.target_date|date:'Y-m-d' }}" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg tabular-nums">
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1.5">{{ t.project_lead }}</label>
+            <select name="lead_engineer" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+              {% for eng in engineers %}
+              <option value="{{ eng.id }}" {% if eng.id == project.lead_engineer_id %}selected{% endif %}>{{ eng.display_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1.5">{{ t.project_members }}</label>
+            <div class="max-h-36 overflow-y-auto p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-[#F8FAFC] dark:bg-[#090D16] space-y-1.5">
+              {% for u in team_users %}
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" name="assigned_members" value="{{ u.id }}" {% if u in project.assigned_members.all %}checked{% endif %} class="rounded border-slate-300 text-[#2563EB]">
+                <span>{{ u.display_name }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1.5">{{ t.blocker_reason_label }}</label>
+            <textarea name="blocker_reason" rows="2" class="w-full p-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">{{ project.blocker_reason }}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1.5">{{ t.project_description }}</label>
+            <textarea name="description" rows="3" class="w-full p-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">{{ project.description }}</textarea>
+          </div>
+          <input type="hidden" name="status" value="{{ project.status }}">
+          <div class="pt-3 border-t border-[#E2E8F0] dark:border-[#1F2937] flex justify-end gap-2">
+            <button type="button" @click="editDrawerOpen = false" class="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] text-xs font-medium">{{ t.btn_cancel }}</button>
+            <button type="submit" class="h-9 px-4 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium">{{ t.btn_save }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

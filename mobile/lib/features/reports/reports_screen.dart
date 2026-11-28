@@ -10,6 +10,7 @@ import '../../core/l10n/generated/app_localizations.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
+import '../../core/widgets/shimmer_skeleton.dart';
 import '../auth/auth_provider.dart';
 import 'reports_provider.dart';
 
@@ -246,10 +247,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               ),
             )
           else if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: CircularProgressIndicator()),
-            )
+            const SkeletonCardList(itemCount: 3)
           else if (_summary != null) ...[
             // 1-Tap Action Buttons Grid
             GridView.count(

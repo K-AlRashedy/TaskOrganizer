@@ -95,6 +95,7 @@ INSTALLED_APPS = [
     "apps.attendance",
     "apps.notifications",
     "apps.reports",
+    "apps.webapp",
 ]
 
 MIDDLEWARE = [
@@ -122,6 +123,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "apps.webapp.context_processors.webapp_context",
             ],
         },
     },
@@ -167,6 +169,12 @@ USE_TZ = True
 # Static & Media Files
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+
+# Web Session Auth Redirects
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/dashboard/"
+LOGOUT_REDIRECT_URL = "/login/"
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",

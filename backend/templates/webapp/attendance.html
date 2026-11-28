@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% load webapp_tags %}
+
+{% block title %}{{ t.att_title }}{% endblock %}
+{% block topbar_breadcrumb %}{{ t.nav_attendance }}{% endblock %}
+
+{% block content %}
+<div x-data="{ tab: '{{ tab }}', saving: false }" class="space-y-6">
+
+  <!-- Header + Tab Toggle -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-bold tracking-tight">{{ t.att_title }}</h1>
+      <p class="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+        {{ present_total }} / {{ roster_rows|length }} {{ t.kpi_presence_sub }}
+      </p>
+    </div>
+
+    <div class="inline-flex rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] p-0.5 self-start sm:self-auto">
+      <button type="button" @click="tab = 'daily'" :class="tab === 'daily' ? 'bg-[#0F172A] text-white dark:bg-white dark:text-[#0F172A]' : 'text-[#64748B]'" class="px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors">
+        {{ t.att_daily_tab }}
+      </button>
+      <button type="button" @click="tab = 'monthly'" :class="tab === 'monthly' ? 'bg-[#0F172A] text-white dark:bg-white dark:text-[#0F172A]' : 'text-[#64748B]'" class="px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors">
+        {{ t.att_monthly_tab }}
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB 1: 30-Second Daily Roster Board -->
+  <div x-show="tab === 'daily'" class="space-y-4">
+    <!-- Clean Date Navigation Bar -->
+    <div class="p-3.5 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <a href="?date={{ prev_date|date:'Y-m-d' }}&tab=daily" class="h-8 px-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1">
+          <svg class="w-3.5 h-3.5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+          {{ t.att_prev }}
+        </a>
+        <a href="?date={{ today|date:'Y-m-d' }}&tab=daily" class="h-8 px-3 rounded-lg bg-[#F1F5F9] dark:bg-slate-800 text-xs font-semibold inline-flex items-center">
+          {{ t.att_today }}
+        </a>
+        <a href="?date={{ next_date|date:'Y-m-d' }}&tab=daily" class="h-8 px-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1">
+          {{ t.att_next }}
+          <svg class="w-3.5 h-3.5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+        </a>
+      </div>
+
+      <form method="get" class="flex items-center gap-2">
+        <input type="hidden" name="tab" value="daily">
+        <input
+          type="date"
+          name="date"
+          value="{{ target_date|date:'Y-m-d' }}"
+          onchange="this.form.submit()"
+          class="h-8 px-3 text-xs font-semibold tabular-nums rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-[#F8FAFC] dark:bg-[#090D16]"
+        >
+      </form>
+    </div>
+
+    <!-- Roster Form -->
+    <form
+      method="post"
+      action="{% url 'web-attendance' %}"
+      hx-post="{% url 'web-attendance' %}"
+      hx-swap="none"
+      @htmx:before-request="saving = true"
+      @htmx:after-request="saving = false"
+      class="space-y-3"
+    >
+      {% csrf_token %}
+      <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+
+      <div class="rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] divide-y divide-[#E2E8F0] dark:divide-[#1F2937]">
+        {% for row in roster_rows %}
+        <div x-data="{ st: '{{ row.status }}' }" class="p-4 sm:p-5 grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
+          <!-- Technician Avatar & Name -->
+          <div class="xl:col-span-3 flex items-center gap-3 min-w-0">
+            <span class="h-9 w-9 rounded-full bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 text-xs font-semibold inline-flex items-center justify-center shrink-0">
+              {{ row.member|initials }}
+            </span>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold truncate">{{ row.member.display_name }}</div>
+              <div class="text-xs text-[#64748B] dark:text-[#94A3B8] truncate">{{ row.member.job_title|default:row.member.username }}</div>
+            </div>
+          </div>
+
+          <!-- Segmented Status Pills -->
+          <div class="xl:col-span-5">
+            <input type="hidden" name="status_{{ row.member.id }}" :value="st">
+            <div class="flex flex-wrap gap-1.5">
+              {% for code, _ in attendance_choices %}
+              <button
+                type="button"
+                {% if can_manage_attendance %}@click="st = '{{ code }}'"{% else %}disabled{% endif %}
+                :class="st === '{{ code }}'
+                  ? ({% if code == 'PRESENT' %}'bg-[#ECFDF5] text-[#047857] ring-1 ring-emerald-600/30 dark:bg-emerald-500/20 dark:text-emerald-300'{% elif code == 'LATE' %}'bg-[#FFFBEB] text-[#B45309] ring-1 ring-amber-600/30 dark:bg-amber-500/20 dark:text-amber-300'{% elif code == 'ABSENT' %}'bg-[#FFF1F2] text-[#BE123C] ring-1 ring-rose-600/30 dark:bg-rose-500/20 dark:text-rose-300'{% elif code == 'ERRAND' %}'bg-[#EFF6FF] text-[#1D4ED8] ring-1 ring-blue-600/30 dark:bg-blue-500/20 dark:text-blue-300'{% else %}'bg-[#0F172A] text-white dark:bg-slate-700'{% endif %})
+                  : 'bg-[#F8FAFC] dark:bg-[#090D16] text-[#64748B] border border-[#E2E8F0] dark:border-[#1F2937] hover:text-[#0F172A] dark:hover:text-white'"
+                class="h-8 px-2.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all"
+              >
+                <span class="h-1.5 w-1.5 rounded-full {% if code == 'PRESENT' %}bg-[#10B981]{% elif code == 'LATE' %}bg-[#F59E0B]{% elif code == 'ABSENT' %}bg-[#F43F5E]{% elif code == 'ERRAND' %}bg-[#3B82F6]{% else %}bg-[#64748B]{% endif %}"></span>
+                {% enum_label 'attendance' code %}
+              </button>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- Assigned Project + Shift Note -->
+          <div class="xl:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <select
+              name="project_{{ row.member.id }}"
+              {% if not can_manage_attendance %}disabled{% endif %}
+              class="h-9 px-2.5 text-xs rounded-lg bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] focus:outline-none focus:border-[#2563EB]"
+            >
+              <option value="">{{ t.att_unassigned }}</option>
+              {% for op in open_projects %}
+              <option value="{{ op.id }}" {% if row.assigned_project_id == op.id %}selected{% endif %}>[{{ op.code }}] {{ op.title }}</option>
+              {% endfor %}
+            </select>
+            <input
+              type="text"
+              name="note_{{ row.member.id }}"
+              value="{{ row.note }}"
+              {% if not can_manage_attendance %}disabled{% endif %}
+              placeholder="{{ t.att_task_placeholder }}"
+              class="h-9 px-3 text-xs rounded-lg bg-[#F8FAFC] dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] focus:outline-none focus:border-[#2563EB]"
+            >
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      {% if can_manage_attendance and roster_rows %}
+      <div class="sticky bottom-4 flex justify-end pt-2">
+        <button
+          type="submit"
+          :disabled="saving"
+          class="h-10 px-6 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-sm font-semibold shadow-sm inline-flex items-center gap-2 transition-colors"
+        >
+          <svg x-show="saving" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/></svg>
+          <span x-text="saving ? '{{ t.btn_saving }}' : '{{ t.att_save_roster }}'"></span>
+        </button>
+      </div>
+      {% endif %}
+    </form>
+  </div>
+
+  <!-- TAB 2: Monthly Technician Workload & Presence Report -->
+  <div x-cloak x-show="tab === 'monthly'" class="space-y-4">
+    <form method="get" class="p-3.5 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] flex flex-wrap items-center justify-between gap-3">
+      <input type="hidden" name="tab" value="monthly">
+      <span class="text-sm font-semibold tabular-nums">{{ month_label }}</span>
+      <div class="flex items-center gap-2">
+        <input type="number" name="month" min="1" max="12" value="{{ month }}" class="w-20 h-8 px-2.5 text-xs tabular-nums rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-[#F8FAFC] dark:bg-[#090D16]">
+        <input type="number" name="year" min="2024" max="2035" value="{{ year }}" class="w-24 h-8 px-2.5 text-xs tabular-nums rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-[#F8FAFC] dark:bg-[#090D16]">
+        <button type="submit" class="h-8 px-3.5 rounded-lg bg-[#2563EB] text-white text-xs font-medium">OK</button>
+      </div>
+    </form>
+
+    <div class="rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-[#F8FAFC] dark:bg-[#090D16] border-b border-[#E2E8F0] dark:border-[#1F2937] text-xs font-medium text-[#64748B]">
+            <tr>
+              <th class="py-3 px-4 text-start">{{ t.att_technician }}</th>
+              <th class="py-3 px-3 text-center">{{ t.att_monthly_present }}</th>
+              <th class="py-3 px-3 text-center">{{ t.att_monthly_late }}</th>
+              <th class="py-3 px-3 text-center">{{ t.att_monthly_absent }}</th>
+              <th class="py-3 px-3 text-center">{{ t.att_monthly_leave }}</th>
+              <th class="py-3 px-3 text-center">{{ t.att_monthly_errand }}</th>
+              <th class="py-3 px-3 text-center">{{ t.att_monthly_projects }}</th>
+              <th class="py-3 px-3 text-center">{{ t.att_monthly_updates }}</th>
+              <th class="py-3 px-4 text-start w-40">{{ t.col_progress }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#1F2937] tabular-nums">
+            {% for mr in monthly_rows %}
+            <tr class="hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40">
+              <td class="py-3 px-4 font-medium">{{ mr.member.display_name }}</td>
+              <td class="py-3 px-3 text-center font-semibold text-[#047857] dark:text-emerald-400">{{ mr.present }}</td>
+              <td class="py-3 px-3 text-center text-[#B45309] dark:text-amber-400">{{ mr.late }}</td>
+              <td class="py-3 px-3 text-center text-[#BE123C] dark:text-rose-400">{{ mr.absent }}</td>
+              <td class="py-3 px-3 text-center text-[#64748B]">{{ mr.leave }}</td>
+              <td class="py-3 px-3 text-center text-[#1D4ED8] dark:text-blue-400">{{ mr.errand }}</td>
+              <td class="py-3 px-3 text-center font-semibold">{{ mr.projects_count }}</td>
+              <td class="py-3 px-3 text-center">{{ mr.updates_count }}</td>
+              <td class="py-3 px-4">
+                <div class="flex items-center gap-2">
+                  <div class="flex-1 h-1.5 rounded-full bg-[#F1F5F9] dark:bg-slate-800 overflow-hidden">
+                    <div class="h-full rounded-full bg-[#10B981]" style="width: {{ mr.rate_pct }}%"></div>
+                  </div>
+                  <span class="text-xs text-[#64748B]">{{ mr.rate_pct }}%</span>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

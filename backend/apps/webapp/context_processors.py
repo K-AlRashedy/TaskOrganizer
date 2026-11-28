@@ -1,0 +1,85 @@
+import json
+
+from django.conf import settings
+from django.contrib.messages import get_messages
+
+from apps.projects.views import _visible_projects_for_user
+
+from .i18n import UI_STRINGS, get_ui_lang
+
+
+def webapp_context(request) -> dict:
+    # Skip heavy queries for API / media / static / admin paths
+    path = request.path or ""
+    if path.startswith(("/api/", "/media/", "/static/", "/admin/")):
+        return {}
+
+    lang = get_ui_lang(request)
+    is_rtl = lang == "ar"
+    strings = UI_STRINGS[lang]
+
+    user = getattr(request, "user", None)
+    is_auth = bool(user and user.is_authenticated)
+
+    global_projects = []
+    qr_payload_json = ""
+    can_manage_projects = False
+    can_manage_attendance = False
+    can_log_updates = False
+    can_access_reports = False
+    can_view_team = False
+
+    if is_auth:
+        can_manage_projects = bool(user.is_admin_role or user.is_engineer_role)
+        can_manage_attendance = bool(user.is_admin_role or user.is_engineer_role)
+        can_log_updates = bool(
+            user.is_admin_role or user.is_engineer_role or user.is_technician_role
+        )
+        can_access_reports = bool(
+            user.is_admin_role or user.is_engineer_role or user.is_manager_role
+        )
+        can_view_team = bool(user.is_admin_role or user.is_engineer_role)
+
+        if can_log_updates:
+            global_projects = list(
+                _visible_projects_for_user(user)
+                .exclude(status="CANCELLED")
+                .values("id", "code", "title")
+                .order_by("-updated_at")[:100]
+            )
+
+        if can_view_team:
+            lan_url = getattr(settings, "LAN_SERVER_URL", "").strip()
+            if not lan_url:
+                lan_url = request.build_absolute_uri("/").rstrip("/")
+            remote_url = getattr(settings, "REMOTE_SERVER_URL", "").strip()
+            qr_payload_json = json.dumps(
+                {
+                    "lan_url": lan_url,
+                    "remote_url": remote_url,
+                    "factory_name": getattr(settings, "FACTORY_NAME", "Factory Ops"),
+                }
+            )
+
+    toast_messages = [
+        {"message": str(m), "level": m.tags or "info"}
+        for m in get_messages(request)
+    ]
+
+    return {
+        "ui_lang": lang,
+        "ui_dir": "rtl" if is_rtl else "ltr",
+        "is_rtl": is_rtl,
+        "t": strings,
+        "factory_name": getattr(settings, "FACTORY_NAME", "Factory Ops"),
+        "lan_server_url": getattr(settings, "LAN_SERVER_URL", ""),
+        "remote_server_url": getattr(settings, "REMOTE_SERVER_URL", ""),
+        "qr_payload_json": qr_payload_json,
+        "global_projects": global_projects,
+        "can_manage_projects": can_manage_projects,
+        "can_manage_attendance": can_manage_attendance,
+        "can_log_updates": can_log_updates,
+        "can_access_reports": can_access_reports,
+        "can_view_team": can_view_team,
+        "initial_toasts_json": json.dumps(toast_messages),
+    }

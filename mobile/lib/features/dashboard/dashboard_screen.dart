@@ -13,6 +13,7 @@ import '../../core/network/api_client.dart';
 import '../../core/sync/sync_engine.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
+import '../../core/widgets/shimmer_skeleton.dart';
 import '../auth/auth_provider.dart';
 import '../projects/photo_gallery_viewer.dart';
 import '../projects/projects_provider.dart';
@@ -33,88 +34,81 @@ class DashboardScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final user = ref.watch(authProvider).user;
     final summaryAsync = ref.watch(dashboardSummaryProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mutedColor =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.appTitle),
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(7),
+              child: Image.asset(
+                'assets/images/app_logo.png',
+                width: 26,
+                height: 26,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l10n.appTitle,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: const [ConnectionStatusPill()],
       ),
       body: RefreshIndicator(
         color: AppColors.primaryBlue,
         onRefresh: () => _refresh(ref),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
           children: [
-            // Modern Blue Greeting Banner
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.primaryBlue, AppColors.skyBlue],
-                  begin: AlignmentDirectional.topStart,
-                  end: AlignmentDirectional.bottomEnd,
+            // Calm Executive Greeting Header (Zero Loud Gradients)
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.dashboardGreeting(user?.displayName ?? ''),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        user != null
+                            ? '${L10nLabels.role(l10n, user.role)} • ${DateFormat('yyyy-MM-dd').format(DateTime.now())}'
+                            : l10n.appSubtitle,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: mutedColor,
+                          fontFeatures: AppTheme.tabularNums,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.dashboardGreeting(
-                            user?.displayName ?? '',
-                          ),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          user != null
-                              ? '${L10nLabels.role(l10n, user.role)}${user.jobTitle.isNotEmpty ? ' • ${user.jobTitle}' : ''}'
-                              : l10n.appSubtitle,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.88),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.engineering_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
             const SizedBox(height: 16),
 
-            // KPI Grid
             summaryAsync.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator()),
-              ),
+              loading: () => const DashboardSkeleton(),
               error: (err, _) => Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(20),
                   child: Column(
                     children: [
                       Text(l10n.errorGeneric),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       OutlinedButton(
                         onPressed: () => _refresh(ref),
                         child: Text(l10n.retry),
@@ -126,152 +120,114 @@ class DashboardScreen extends ConsumerWidget {
               data: (summary) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // 4 Crisp KPI Stat Cards
                   GridView.count(
                     crossAxisCount: 2,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: 1.55,
+                    childAspectRatio: 1.52,
                     children: [
-                      _KpiCard(
+                      _ExecutiveKpiCard(
                         title: l10n.kpiActive,
                         value: '${summary.openProjectsCount}',
-                        icon: Icons.work_outline_rounded,
-                        color: AppColors.primaryBlue,
+                        icon: Icons.folder_outlined,
+                        accent: AppColors.primaryBlue,
                         onTap: () => context.go('/projects?filter=IN_PROGRESS'),
                       ),
-                      _KpiCard(
+                      _ExecutiveKpiCard(
                         title: l10n.kpiBlocked,
                         value: '${summary.blockedCount}',
-                        icon: Icons.hourglass_top_rounded,
-                        color: AppColors.warning,
+                        icon: Icons.error_outline_rounded,
+                        accent: AppColors.warning,
+                        highlightBorder: summary.blockedCount > 0,
                         onTap: () => context.go('/projects?filter=BLOCKED'),
                       ),
-                      _KpiCard(
+                      _ExecutiveKpiCard(
                         title: l10n.kpiOverdue,
                         value: '${summary.overdueCount}',
-                        icon: Icons.warning_amber_rounded,
-                        color: AppColors.danger,
+                        icon: Icons.schedule_rounded,
+                        accent: AppColors.danger,
+                        highlightBorder: summary.overdueCount > 0,
                         onTap: () => context.go('/projects?filter=OVERDUE'),
                       ),
-                      _KpiCard(
+                      _ExecutiveKpiCard(
                         title: l10n.kpiPresence,
                         value:
                             '${summary.onDutyCount}/${summary.totalFieldMembers}',
-                        icon: Icons.groups_rounded,
-                        color: AppColors.success,
+                        icon: Icons.how_to_reg_outlined,
+                        accent: AppColors.success,
                         onTap: () => context.go('/attendance'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 18),
 
-                  // Completed this month mini-bar
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppColors.success.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.task_alt_rounded,
-                              color: AppColors.success,
-                              size: 20,
-                            ),
+                  // Clean Quick Action Bar
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => context.go('/attendance'),
+                          icon: const Icon(
+                            Icons.fact_check_outlined,
+                            size: 18,
+                            color: AppColors.success,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              l10n.kpiCompletedMonth,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
+                          label: Text(l10n.actionDailyRoster),
+                        ),
+                        if (user?.canAccessReports ?? false) ...[
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed: () => context.go('/reports'),
+                            icon: const Icon(
+                              Icons.description_outlined,
+                              size: 18,
+                              color: AppColors.primaryBlue,
                             ),
-                          ),
-                          Text(
-                            '${summary.completedThisMonthCount}',
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.success,
-                            ),
+                            label: Text(l10n.actionDailySummary),
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Quick Actions
-                  Text(
-                    l10n.quickActions,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      if (user?.canLogUpdates ?? true)
-                        _QuickActionButton(
-                          icon: Icons.add_a_photo_rounded,
-                          label: l10n.actionLogUpdate,
-                          primary: true,
-                          onTap: () => context.push('/updates/new'),
-                        ),
-                      _QuickActionButton(
-                        icon: Icons.fact_check_rounded,
-                        label: l10n.actionDailyRoster,
-                        onTap: () => context.go('/attendance'),
-                      ),
-                      if (user?.canAccessReports ?? false)
-                        _QuickActionButton(
-                          icon: Icons.summarize_rounded,
-                          label: l10n.actionDailySummary,
-                          onTap: () => context.go('/reports'),
-                        ),
-                    ],
                   ),
                   const SizedBox(height: 22),
 
-                  // Recent Global Activity Feed
+                  // Live Site Activity Feed
                   Text(
                     l10n.recentActivity,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   if (summary.recentUpdates.isEmpty)
                     Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Center(
-                          child: Text(
-                            l10n.noRecentActivity,
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
+                        padding: const EdgeInsets.all(28),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.inbox_outlined,
+                              size: 32,
+                              color: mutedColor,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              l10n.noRecentActivity,
+                              style: TextStyle(color: mutedColor, fontSize: 13),
+                            ),
+                          ],
                         ),
                       ),
                     )
                   else
                     ...summary.recentUpdates.map(
                       (u) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.only(bottom: 10),
                         child: _ActivityFeedCard(update: u),
                       ),
                     ),
@@ -285,24 +241,39 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({
+class _ExecutiveKpiCard extends StatelessWidget {
+  const _ExecutiveKpiCard({
     required this.title,
     required this.value,
     required this.icon,
-    required this.color,
+    required this.accent,
     required this.onTap,
+    this.highlightBorder = false,
   });
 
   final String title;
   final String value;
   final IconData icon;
-  final Color color;
+  final Color accent;
   final VoidCallback onTap;
+  final bool highlightBorder;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = AppColors.pillPalette(accent, isDark: isDark);
+    final muted =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: highlightBorder
+              ? accent.withValues(alpha: 0.45)
+              : (isDark ? AppColors.darkBorder : AppColors.borderLight),
+        ),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -315,74 +286,42 @@ class _KpiCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(10),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: muted,
+                      ),
                     ),
-                    child: Icon(icon, color: color, size: 20),
                   ),
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: color,
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: palette.bg,
+                      borderRadius: BorderRadius.circular(7),
                     ),
+                    child: Icon(icon, size: 15, color: palette.text),
                   ),
                 ],
               ),
               Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                value,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
+                  color: highlightBorder ? palette.text : null,
+                  fontFeatures: AppTheme.tabularNums,
+                ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _QuickActionButton extends StatelessWidget {
-  const _QuickActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.primary = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) {
-    if (primary) {
-      return FilledButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 19),
-        label: Text(label),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-        ),
-      );
-    }
-    return OutlinedButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon, size: 19),
-      label: Text(label),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
       ),
     );
   }
@@ -399,35 +338,83 @@ class _ActivityFeedCard extends ConsumerWidget {
     final api = ref.read(apiClientProvider);
     final dt = DateTime.tryParse(update.happenedAt)?.toLocal();
     final timeStr =
-        dt != null ? DateFormat('dd MMM • HH:mm').format(dt) : update.happenedAt;
+        dt != null ? DateFormat('MM-dd HH:mm').format(dt) : update.happenedAt;
     final typeColor = AppColors.forUpdateType(update.updateType);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => context.push('/projects/${update.projectId}'),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: AppColors.softBlueTint,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      userInitials(update.authorName),
+                      style: const TextStyle(
+                        color: AppColors.primaryBlue,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          update.authorName,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '[${update.projectCode}] ${update.projectTitle}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.primaryBlue,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    timeStr,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: muted,
+                      fontFeatures: AppTheme.tabularNums,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
                   StatusPill(
                     label: L10nLabels.updateType(l10n, update.updateType),
                     color: typeColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '[${update.projectCode}] ${update.projectTitle}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
                   ),
                   SyncStatusBadge(syncStatus: update.syncStatus),
                 ],
@@ -437,12 +424,12 @@ class _ActivityFeedCard extends ConsumerWidget {
                 update.description,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 14, height: 1.4),
+                style: const TextStyle(fontSize: 13.5, height: 1.45),
               ),
               if (update.photos.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 SizedBox(
-                  height: 70,
+                  height: 60,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: update.photos.length,
@@ -459,10 +446,10 @@ class _ActivityFeedCard extends ConsumerWidget {
                           ),
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(8),
                           child: SizedBox(
-                            width: 70,
-                            height: 70,
+                            width: 60,
+                            height: 60,
                             child: ph.isLocalOnly && ph.localPath != null
                                 ? Image.file(
                                     File(ph.localPath!),
@@ -472,11 +459,11 @@ class _ActivityFeedCard extends ConsumerWidget {
                                     imageUrl:
                                         api.resolveMediaUrl(ph.thumbnailUrl),
                                     fit: BoxFit.cover,
-                                    placeholder: (_, __) => Container(
-                                      color: AppColors.softBlueTint,
-                                    ),
+                                    placeholder: (_, __) =>
+                                        const ShimmerBox(height: 60, width: 60),
                                     errorWidget: (_, __, ___) => const Icon(
                                       Icons.broken_image_outlined,
+                                      size: 18,
                                     ),
                                   ),
                           ),
@@ -486,24 +473,6 @@ class _ActivityFeedCard extends ConsumerWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const Icon(Icons.person_outline_rounded, size: 15),
-                  const SizedBox(width: 4),
-                  Text(
-                    update.authorName,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const Spacer(),
-                  const Icon(Icons.schedule_rounded, size: 14),
-                  const SizedBox(width: 4),
-                  Text(
-                    timeStr,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
             ],
           ),
         ),

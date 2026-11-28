@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% load webapp_tags %}
+
+{% block title %}{{ t.nav_dashboard }}{% endblock %}
+{% block topbar_breadcrumb %}{{ t.nav_dashboard }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <!-- Executive Header & 1-Click Actions -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight">
+        {{ t.greeting|default:"Hello" }}
+      </h1>
+      <p class="mt-0.5 text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+        {{ factory_name }} • {{ today|date:"Y-m-d" }}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      {% if can_manage_projects %}
+      <a href="{% url 'web-projects' %}?new=1" class="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 transition-colors">
+        <svg class="w-3.5 h-3.5 text-[#2563EB]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        {{ t.btn_new_project }}
+      </a>
+      {% endif %}
+      <a href="{% url 'web-attendance' %}" class="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 transition-colors">
+        <svg class="w-3.5 h-3.5 text-[#10B981]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
+        {{ t.btn_mark_attendance }}
+      </a>
+      {% if can_access_reports %}
+      <a href="{% url 'web-reports' %}" class="h-9 px-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 transition-colors">
+        <svg class="w-3.5 h-3.5 text-[#64748B]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        {{ t.btn_daily_summary }}
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- 4 Crisp KPI Stat Cards -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <!-- Active -->
+    <a href="{% url 'web-projects' %}?filter=in_progress" class="group p-5 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] hover:border-[#2563EB]/50 transition-colors">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">{{ t.kpi_active }}</span>
+        <span class="h-8 w-8 rounded-lg bg-[#EFF6FF] dark:bg-blue-500/10 text-[#2563EB] dark:text-blue-400 inline-flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/></svg>
+        </span>
+      </div>
+      <div class="mt-3 text-3xl font-bold tracking-tight tabular-nums">{{ active_count }}</div>
+      <div class="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">{{ t.kpi_active_sub }}</div>
+    </a>
+
+    <!-- Blocked / Waiting -->
+    <a href="{% url 'web-projects' %}?filter=waiting" class="group p-5 rounded-xl bg-white dark:bg-[#111827] border {% if blocked_count > 0 %}border-amber-300 dark:border-amber-500/40{% else %}border-[#E2E8F0] dark:border-[#1F2937]{% endif %} hover:border-amber-400 transition-colors">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">{{ t.kpi_blocked }}</span>
+        <span class="h-8 w-8 rounded-lg bg-[#FFFBEB] dark:bg-amber-500/10 text-[#B45309] dark:text-amber-400 inline-flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+        </span>
+      </div>
+      <div class="mt-3 text-3xl font-bold tracking-tight tabular-nums {% if blocked_count > 0 %}text-[#B45309] dark:text-amber-400{% endif %}">{{ blocked_count }}</div>
+      <div class="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">{{ t.kpi_blocked_sub }}</div>
+    </a>
+
+    <!-- Overdue -->
+    <a href="{% url 'web-projects' %}?filter=overdue" class="group p-5 rounded-xl bg-white dark:bg-[#111827] border {% if overdue_count > 0 %}border-rose-300 dark:border-rose-500/40{% else %}border-[#E2E8F0] dark:border-[#1F2937]{% endif %} hover:border-rose-400 transition-colors">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">{{ t.kpi_overdue }}</span>
+        <span class="h-8 w-8 rounded-lg bg-[#FFF1F2] dark:bg-rose-500/10 text-[#BE123C] dark:text-rose-400 inline-flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </span>
+      </div>
+      <div class="mt-3 text-3xl font-bold tracking-tight tabular-nums {% if overdue_count > 0 %}text-[#BE123C] dark:text-rose-400{% endif %}">{{ overdue_count }}</div>
+      <div class="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">{{ t.kpi_overdue_sub }}</div>
+    </a>
+
+    <!-- Today's Presence -->
+    <a href="{% url 'web-attendance' %}" class="group p-5 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] hover:border-emerald-400 transition-colors">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">{{ t.kpi_presence }}</span>
+        <span class="h-8 w-8 rounded-lg bg-[#ECFDF5] dark:bg-emerald-500/10 text-[#047857] dark:text-emerald-400 inline-flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg>
+        </span>
+      </div>
+      <div class="mt-3 text-3xl font-bold tracking-tight tabular-nums">
+        {{ on_duty }} <span class="text-lg font-medium text-[#64748B] dark:text-[#94A3B8]">/ {{ total_field }}</span>
+      </div>
+      <div class="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">{{ t.kpi_presence_sub }}</div>
+    </a>
+  </div>
+
+  <!-- Clean 2-Column Main Content -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Primary Column: Priority & Active Projects -->
+    <div class="lg:col-span-7 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold">{{ t.priority_active_projects }}</h2>
+        <a href="{% url 'web-projects' %}" class="text-xs font-medium text-[#2563EB] hover:underline inline-flex items-center gap-1">
+          {{ t.view_all }}
+          <svg class="w-3.5 h-3.5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+        </a>
+      </div>
+
+      {% if priority_projects %}
+      <div class="space-y-3">
+        {% for p in priority_projects %}
+        <a href="{% url 'web-project-detail' p.id %}" class="block p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] hover:border-[#2563EB]/60 transition-colors">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-semibold text-[#64748B] dark:text-[#94A3B8] tabular-nums">{{ p.code }}</span>
+              {% status_pill 'project_status' p.status %}
+              {% status_pill 'priority' p.priority %}
+            </div>
+            {% if p.target_date %}
+            <span class="text-xs tabular-nums {% if p.is_overdue %}text-[#BE123C] dark:text-rose-400 font-semibold{% else %}text-[#64748B] dark:text-[#94A3B8]{% endif %}">
+              {{ p.target_date|date:"Y-m-d" }}
+            </span>
+            {% endif %}
+          </div>
+
+          <div class="mt-2 text-sm sm:text-base font-semibold text-[#0F172A] dark:text-white">{{ p.title }}</div>
+          <div class="mt-1 flex items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+            <span>{{ p.location }}</span>
+          </div>
+
+          {% if p.status == 'WAITING_PARTS' or p.status == 'WAITING_DECISION' %}
+          {% if p.blocker_reason %}
+          <div class="mt-3 px-3 py-2 rounded-lg bg-[#FFFBEB] dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/20 text-xs text-[#B45309] dark:text-amber-300">
+            {{ p.blocker_reason }}
+          </div>
+          {% endif %}
+          {% endif %}
+
+          <div class="mt-3.5 flex items-center gap-3">
+            <div class="flex-1 h-1.5 rounded-full bg-[#F1F5F9] dark:bg-slate-800 overflow-hidden">
+              <div class="h-full rounded-full bg-[#2563EB] transition-all duration-300" style="width: {{ p.progress_percent }}%"></div>
+            </div>
+            <span class="text-xs font-semibold tabular-nums text-[#475569] dark:text-[#94A3B8]">{{ p.progress_percent }}%</span>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="p-10 rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] text-center">
+        <p class="text-sm font-medium">{{ t.empty_projects_title }}</p>
+        <p class="mt-1 text-xs text-[#64748B]">{{ t.empty_projects_sub }}</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Secondary Column: Live Site Activity Feed -->
+    <div class="lg:col-span-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold">{{ t.live_activity_feed }}</h2>
+      </div>
+
+      <div class="rounded-xl bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] divide-y divide-[#E2E8F0] dark:divide-[#1F2937]">
+        {% for u in recent_updates %}
+        <div class="p-4 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="h-7 w-7 rounded-full bg-[#EFF6FF] dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 text-[11px] font-semibold inline-flex items-center justify-center shrink-0">
+                {{ u.author|initials }}
+              </span>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold truncate">{{ u.author.display_name }}</div>
+                <a href="{% url 'web-project-detail' u.project_id %}?tab=timeline" class="text-[11px] text-[#2563EB] hover:underline truncate block">
+                  [{{ u.project.code }}] {{ u.project.title }}
+                </a>
+              </div>
+            </div>
+            <span class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums shrink-0">{{ u.happened_at|date:"m-d H:i" }}</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            {% status_pill 'update_type' u.update_type %}
+            {% if u.location_note %}
+            <span class="text-[11px] text-[#64748B] truncate">{{ u.location_note }}</span>
+            {% endif %}
+          </div>
+
+          <p class="text-xs text-[#334155] dark:text-slate-300 leading-relaxed line-clamp-3">{{ u.description }}</p>
+
+          {% if u.photos.all %}
+          <div class="flex items-center gap-2 pt-1 overflow-x-auto">
+            {% for ph in u.photos.all %}
+            <button
+              type="button"
+              @click="$dispatch('open-lightbox', { url: '{{ ph.image.url }}', caption: '{{ ph.caption|escapejs }}' })"
+              class="relative h-12 w-12 rounded-lg overflow-hidden border border-[#E2E8F0] dark:border-[#1F2937] shrink-0 group"
+            >
+              <img src="{% if ph.thumbnail %}{{ ph.thumbnail.url }}{% else %}{{ ph.image.url }}{% endif %}" alt="" class="h-full w-full object-cover group-hover:scale-105 transition-transform">
+            </button>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        {% empty %}
+        <div class="p-8 text-center">
+          <p class="text-sm font-medium">{{ t.empty_updates_title }}</p>
+          <p class="mt-1 text-xs text-[#64748B]">{{ t.empty_updates_sub }}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // Interpolate user display name cleanly in greeting if placeholder present
+  document.addEventListener('DOMContentLoaded', () => {
+    const h1 = document.querySelector('h1');
+    if (h1 && h1.textContent.includes('{name}')) {
+      h1.textContent = h1.textContent.replace('{name}', '{{ request.user.display_name|escapejs }}');
+    }
+  });
+</script>
+{% endblock %}

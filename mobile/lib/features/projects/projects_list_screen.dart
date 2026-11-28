@@ -10,6 +10,7 @@ import '../../core/l10n/l10n_helpers.dart';
 import '../../core/models/domain_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/connection_status_pill.dart';
+import '../../core/widgets/shimmer_skeleton.dart';
 import '../auth/auth_provider.dart';
 import 'projects_provider.dart';
 
@@ -97,30 +98,29 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.projectsTitle),
-        actions: const [ConnectionStatusPill()],
-      ),
-      floatingActionButton: (user?.canManageProjects ?? false) && conn.isOnline
-          ? FloatingActionButton.extended(
+        actions: [
+          if ((user?.canManageProjects ?? false) && conn.isOnline)
+            IconButton(
+              tooltip: l10n.actionNewProject,
               onPressed: _openCreateProjectSheet,
-              backgroundColor: AppColors.primaryBlue,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(l10n.actionNewProject),
-            )
-          : null,
+              icon: const Icon(Icons.create_new_folder_outlined, size: 21),
+            ),
+          const ConnectionStatusPill(),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
               controller: _searchCtrl,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: l10n.searchProjectsHint,
-                prefixIcon: const Icon(Icons.search_rounded),
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 suffixIcon: _searchCtrl.text.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.clear_rounded),
+                        icon: const Icon(Icons.clear_rounded, size: 18),
                         onPressed: () {
                           _searchCtrl.clear();
                           setState(() {});
@@ -131,7 +131,7 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
             ),
           ),
           SizedBox(
-            height: 46,
+            height: 40,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
@@ -147,15 +147,15 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
                   selectedColor: AppColors.primaryBlue,
                   labelStyle: TextStyle(
                     color: selected ? Colors.white : null,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12.5,
                   ),
                   onSelected: (_) => setState(() => _selectedFilter = key),
                 );
               },
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Expanded(
             child: RefreshIndicator(
               color: AppColors.primaryBlue,
@@ -164,7 +164,7 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
                 await ref.read(projectsListProvider.future);
               },
               child: projectsAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const SkeletonCardList(itemCount: 5),
                 error: (e, _) => Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -182,25 +182,36 @@ class _ProjectsListScreenState extends ConsumerState<ProjectsListScreen> {
                   final filtered = _applyFilters(allProjects);
                   if (filtered.isEmpty) {
                     return ListView(
+                      padding: const EdgeInsets.all(32),
                       children: [
-                        const SizedBox(height: 80),
-                        Icon(
-                          Icons.folder_open_rounded,
-                          size: 56,
-                          color: AppColors.primaryBlue.withValues(alpha: 0.4),
+                        const SizedBox(height: 48),
+                        const Icon(
+                          Icons.folder_open_outlined,
+                          size: 44,
+                          color: AppColors.muted,
                         ),
                         const SizedBox(height: 12),
                         Center(child: Text(l10n.noProjectsFound)),
+                        if ((user?.canManageProjects ?? false) &&
+                            conn.isOnline) ...[
+                          const SizedBox(height: 16),
+                          Center(
+                            child: FilledButton.icon(
+                              onPressed: _openCreateProjectSheet,
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: Text(l10n.actionNewProject),
+                            ),
+                          ),
+                        ],
                       ],
                     );
                   }
                   return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
                     itemCount: filtered.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      return _ProjectCard(project: filtered[index]);
-                    },
+                    itemBuilder: (context, index) =>
+                        _ProjectCard(project: filtered[index]),
                   );
                 },
               ),
@@ -222,162 +233,134 @@ class _ProjectCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final priorityColor = AppColors.forPriority(project.priority);
     final statusColor = AppColors.forProjectStatus(project.status);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => context.push('/projects/${project.id}'),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Priority color stripe
-              Container(width: 6, color: priorityColor),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              project.code,
-                              style: const TextStyle(
-                                color: AppColors.primaryBlue,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          StatusPill(
-                            label:
-                                L10nLabels.projectStatus(l10n, project.status),
-                            color: statusColor,
-                          ),
-                          const Spacer(),
-                          if (project.isOverdue)
-                            StatusPill(
-                              label: l10n.overdueDaysBadge(project.daysOverdue),
-                              color: AppColors.danger,
-                              icon: Icons.schedule_rounded,
-                            ),
-                        ],
+              Row(
+                children: [
+                  Text(
+                    project.code,
+                    style: TextStyle(
+                      color: muted,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      fontFeatures: AppTheme.tabularNums,
+                    ),
+                  ),
+                  const Spacer(),
+                  StatusPill(
+                    label: L10nLabels.priority(l10n, project.priority),
+                    color: priorityColor,
+                  ),
+                  const SizedBox(width: 6),
+                  StatusPill(
+                    label: L10nLabels.projectStatus(l10n, project.status),
+                    color: statusColor,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                project.title,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      project.location,
+                      style: TextStyle(fontSize: 12.5, color: muted),
+                    ),
+                  ),
+                  if (project.targetDate != null)
+                    Text(
+                      project.targetDate!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: project.isOverdue ? AppColors.dangerText : muted,
+                        fontWeight: project.isOverdue
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        fontFeatures: AppTheme.tabularNums,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        project.title,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.location_on_outlined,
-                            size: 16,
-                            color: AppColors.skyBlue,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              project.location,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                          if (project.targetDate != null) ...[
-                            const Icon(Icons.event_outlined, size: 15),
-                            const SizedBox(width: 4),
-                            Text(
-                              project.targetDate!,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Clean Blue Progress Bar
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: LinearProgressIndicator(
-                                value: project.progressPercent / 100.0,
-                                minHeight: 8,
-                                backgroundColor: AppColors.primaryBlue
-                                    .withValues(alpha: 0.12),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  project.status == 'COMPLETED'
-                                      ? AppColors.success
-                                      : AppColors.royalBlue,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            '${project.progressPercent}%',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
-                              color: AppColors.primaryBlue,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      if (project.isBlocked &&
-                          project.blockerReason.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.warning.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: AppColors.warning.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(
-                                Icons.report_problem_outlined,
-                                size: 16,
-                                color: AppColors.warning,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  project.blockerReason,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
+                ],
+              ),
+              if (project.isBlocked && project.blockerReason.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.warning.withValues(alpha: 0.12)
+                        : AppColors.warningBg,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppColors.warning.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Text(
+                    project.blockerReason,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: isDark
+                          ? const Color(0xFFFBBF24)
+                          : AppColors.warningText,
+                    ),
                   ),
                 ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: project.progressPercent / 100.0,
+                        minHeight: 6,
+                        backgroundColor:
+                            isDark ? AppColors.darkBorder : AppColors.lightSubtle,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          project.status == 'COMPLETED'
+                              ? AppColors.success
+                              : AppColors.primaryBlue,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '${project.progressPercent}%',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                      fontFeatures: AppTheme.tabularNums,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -468,11 +451,11 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
         _status == 'WAITING_PARTS' || _status == 'WAITING_DECISION';
 
     return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      padding: EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 24,
       ),
       child: SingleChildScrollView(
         child: Form(
@@ -481,12 +464,23 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.muted.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
               Text(
                 l10n.createProjectTitle,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -563,7 +557,7 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: _pickDate,
-                icon: const Icon(Icons.calendar_today_rounded, size: 18),
+                icon: const Icon(Icons.calendar_today_rounded, size: 17),
                 label: Text(
                   _targetDate == null
                       ? l10n.projectTargetDateLabel
@@ -582,8 +576,8 @@ class _CreateProjectSheetState extends ConsumerState<_CreateProjectSheet> {
                 onPressed: _saving ? null : _submit,
                 child: _saving
                     ? const SizedBox(
-                        width: 20,
-                        height: 20,
+                        width: 18,
+                        height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
                           color: Colors.white,

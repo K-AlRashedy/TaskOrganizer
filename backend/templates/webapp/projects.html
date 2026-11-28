@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% load webapp_tags %}
+
+{% block title %}{{ t.nav_projects }}{% endblock %}
+{% block topbar_breadcrumb %}{{ t.nav_projects }}{% endblock %}
+
+{% block content %}
+<div x-data="{ newDrawerOpen: {% if request.GET.new == '1' %}true{% else %}false{% endif %}, filter: '{{ status_filter }}', view: '{{ view_mode }}', saving: false }" class="space-y-5">
+
+  <!-- Clean Top Toolbar -->
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <!-- Live HTMX Search + Status Filter Pills -->
+    <div class="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+      <div class="relative sm:w-72">
+        <svg class="w-4 h-4 text-[#64748B] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input
+          id="projects-search-input"
+          type="search"
+          name="q"
+          value="{{ q }}"
+          placeholder="{{ t.search_placeholder }}"
+          hx-get="{% url 'web-projects' %}"
+          hx-trigger="keyup changed delay:250ms, search"
+          hx-target="#projects-list-container"
+          hx-include="#projects-filter-state"
+          class="w-full h-9 ps-9 pe-3 text-xs bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
+        >
+      </div>
+
+      <input type="hidden" id="projects-filter-state" name="filter" :value="filter">
+
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+        {% for f_code, f_label in filter_choices|default:"" %}{% endfor %}
+        <button type="button" @click="filter='all'" hx-get="{% url 'web-projects' %}?filter=all" hx-include="#projects-search-input" hx-target="#projects-list-container" :class="filter === 'all' ? 'bg-[#0F172A] text-white dark:bg-white dark:text-[#0F172A]' : 'bg-white dark:bg-[#111827] text-[#475569] dark:text-[#94A3B8] border border-[#E2E8F0] dark:border-[#1F2937]'" class="h-8 px-3 rounded-full text-xs font-medium shrink-0 transition-colors">{{ t.filter_all }}</button>
+        <button type="button" @click="filter='in_progress'" hx-get="{% url 'web-projects' %}?filter=in_progress" hx-include="#projects-search-input" hx-target="#projects-list-container" :class="filter === 'in_progress' ? 'bg-[#2563EB] text-white' : 'bg-white dark:bg-[#111827] text-[#475569] dark:text-[#94A3B8] border border-[#E2E8F0] dark:border-[#1F2937]'" class="h-8 px-3 rounded-full text-xs font-medium shrink-0 transition-colors">{{ t.filter_in_progress }}</button>
+        <button type="button" @click="filter='waiting'" hx-get="{% url 'web-projects' %}?filter=waiting" hx-include="#projects-search-input" hx-target="#projects-list-container" :class="filter === 'waiting' ? 'bg-[#F59E0B] text-white' : 'bg-white dark:bg-[#111827] text-[#475569] dark:text-[#94A3B8] border border-[#E2E8F0] dark:border-[#1F2937]'" class="h-8 px-3 rounded-full text-xs font-medium shrink-0 transition-colors">{{ t.filter_waiting }}</button>
+        <button type="button" @click="filter='overdue'" hx-get="{% url 'web-projects' %}?filter=overdue" hx-include="#projects-search-input" hx-target="#projects-list-container" :class="filter === 'overdue' ? 'bg-[#F43F5E] text-white' : 'bg-white dark:bg-[#111827] text-[#475569] dark:text-[#94A3B8] border border-[#E2E8F0] dark:border-[#1F2937]'" class="h-8 px-3 rounded-full text-xs font-medium shrink-0 transition-colors">{{ t.filter_overdue }}</button>
+        <button type="button" @click="filter='completed'" hx-get="{% url 'web-projects' %}?filter=completed" hx-include="#projects-search-input" hx-target="#projects-list-container" :class="filter === 'completed' ? 'bg-[#10B981] text-white' : 'bg-white dark:bg-[#111827] text-[#475569] dark:text-[#94A3B8] border border-[#E2E8F0] dark:border-[#1F2937]'" class="h-8 px-3 rounded-full text-xs font-medium shrink-0 transition-colors">{{ t.filter_completed }}</button>
+      </div>
+    </div>
+
+    <!-- View Switcher (Grid / Table) + New Project Button -->
+    <div class="flex items-center justify-end gap-2">
+      <div class="inline-flex rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] p-0.5">
+        <button type="button" @click="view = 'grid'" :class="view === 'grid' ? 'bg-[#F1F5F9] dark:bg-slate-800 text-[#0F172A] dark:text-white' : 'text-[#64748B]'" class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors">{{ t.view_grid }}</button>
+        <button type="button" @click="view = 'table'" :class="view === 'table' ? 'bg-[#F1F5F9] dark:bg-slate-800 text-[#0F172A] dark:text-white' : 'text-[#64748B]'" class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors">{{ t.view_table }}</button>
+      </div>
+
+      {% if can_manage_projects %}
+      <button type="button" @click="newDrawerOpen = true" class="h-9 px-3.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        {{ t.btn_new_project }}
+      </button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- HTMX Dynamic Projects Container -->
+  <div id="projects-list-container">
+    {% include "webapp/partials/projects_list_content.html" %}
+  </div>
+
+  <!-- Slide-Over Drawer: Create New Project -->
+  {% if can_manage_projects %}
+  <div x-cloak x-show="newDrawerOpen" class="fixed inset-0 z-50 overflow-hidden">
+    <div x-show="newDrawerOpen" x-transition.opacity @click="newDrawerOpen = false" class="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"></div>
+    <div class="fixed inset-y-0 end-0 max-w-full flex ps-10">
+      <div x-show="newDrawerOpen" x-transition class="w-screen max-w-lg bg-white dark:bg-[#111827] border-s border-[#E2E8F0] dark:border-[#1F2937] shadow-2xl flex flex-col">
+        <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1F2937] flex items-center justify-between">
+          <h2 class="text-base font-semibold">{{ t.btn_new_project }}</h2>
+          <button type="button" @click="newDrawerOpen = false" class="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] dark:hover:bg-slate-800">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <form method="post" action="{% url 'web-projects' %}" @submit="saving = true" x-data="{ st: 'IN_PROGRESS' }" class="flex-1 overflow-y-auto p-6 space-y-4">
+          {% csrf_token %}
+          <div>
+            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.project_title }} *</label>
+            <input type="text" name="title" required class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.project_location }} *</label>
+            <input type="text" name="location" required class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]">
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.project_category }}</label>
+              <select name="category" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+                {% for c_val, _ in categories %}
+                <option value="{{ c_val }}">{% enum_label 'category' c_val %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.project_priority }}</label>
+              <select name="priority" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+                {% for p_val, _ in priorities %}
+                <option value="{{ p_val }}" {% if p_val == 'MEDIUM' %}selected{% endif %}>{% enum_label 'priority' p_val %}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.project_status }}</label>
+              <select name="status" x-model="st" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+                {% for s_val, _ in statuses %}
+                <option value="{{ s_val }}">{% enum_label 'project_status' s_val %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.project_target_date }}</label>
+              <input type="date" name="target_date" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg tabular-nums">
+            </div>
+          </div>
+          <div x-show="st === 'WAITING_PARTS' || st === 'WAITING_DECISION'">
+            <label class="block text-xs font-medium text-[#B45309] dark:text-amber-400 mb-1.5">{{ t.blocker_reason_label }}</label>
+            <textarea name="blocker_reason" rows="2" placeholder="{{ t.blocker_reason_placeholder }}" class="w-full p-3 text-sm bg-[#FFFBEB] dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 rounded-lg"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.project_lead }}</label>
+            <select name="lead_engineer" class="w-full h-10 px-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg">
+              {% for eng in engineers %}
+              <option value="{{ eng.id }}" {% if eng.id == request.user.id %}selected{% endif %}>{{ eng.display_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.project_members }}</label>
+            <div class="max-h-36 overflow-y-auto p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-[#F8FAFC] dark:bg-[#090D16] space-y-1.5">
+              {% for u in team_users %}
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" name="assigned_members" value="{{ u.id }}" class="rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]">
+                <span>{{ u.display_name }}</span>
+                <span class="text-[11px] text-[#64748B]">({% enum_label 'role' u.role %})</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">{{ t.project_description }}</label>
+            <textarea name="description" rows="3" class="w-full p-3 text-sm bg-[#F1F5F9]/70 dark:bg-[#090D16] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg"></textarea>
+          </div>
+
+          <div class="pt-3 border-t border-[#E2E8F0] dark:border-[#1F2937] flex items-center justify-end gap-2">
+            <button type="button" @click="newDrawerOpen = false" class="h-9 px-4 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] text-xs font-medium">{{ t.btn_cancel }}</button>
+            <button type="submit" :disabled="saving" class="h-9 px-4 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium">
+              <span x-text="saving ? '{{ t.btn_saving }}' : '{{ t.btn_create }}'"></span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ t.login_submit }}{% endblock %}
+
+{% block shell %}
+<div class="min-h-full grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC] dark:bg-[#090D16]">
+
+  <!-- Architectural Dark-Slate Brand Panel (Desktop) -->
+  <div class="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-[#090D16] text-white p-12 xl:p-16 flex-col justify-between border-e border-slate-800/80">
+    <!-- Subtle precision grid backdrop -->
+    <div class="absolute inset-0 opacity-[0.07]" style="background-image: linear-gradient(to right, #94A3B8 1px, transparent 1px), linear-gradient(to bottom, #94A3B8 1px, transparent 1px); background-size: 36px 36px;"></div>
+    <div class="absolute -top-32 -start-32 w-96 h-96 rounded-full bg-[#2563EB]/20 blur-3xl pointer-events-none"></div>
+
+    <div class="relative z-10 flex items-center gap-3">
+      <img src="{% static 'img/logo.png' %}" alt="Logo" class="h-10 w-10 rounded-xl object-cover ring-1 ring-white/15">
+      <div>
+        <div class="text-base font-semibold tracking-tight">{{ t.app_name }}</div>
+        <div class="text-xs text-slate-400">{{ factory_name }}</div>
+      </div>
+    </div>
+
+    <div class="relative z-10 max-w-xl space-y-6">
+      <span class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium bg-blue-500/10 text-blue-400 ring-1 ring-inset ring-blue-500/25">
+        <span class="h-1.5 w-1.5 rounded-full bg-[#3B82F6]"></span>
+        {{ t.login_hero_badge }}
+      </span>
+      <h1 class="text-3xl xl:text-4xl font-bold tracking-tight leading-tight text-slate-50">
+        {{ t.login_hero_title }}
+      </h1>
+      <p class="text-sm xl:text-base text-slate-400 leading-relaxed">
+        {{ t.login_hero_desc }}
+      </p>
+
+      <div class="pt-4 space-y-3 border-t border-slate-800/80 text-sm text-slate-300">
+        <div class="flex items-center gap-3">
+          <span class="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 inline-flex items-center justify-center text-xs">✓</span>
+          <span>{{ t.login_feat_1 }}</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="h-5 w-5 rounded-full bg-blue-500/15 text-blue-400 inline-flex items-center justify-center text-xs">✓</span>
+          <span>{{ t.login_feat_2 }}</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="h-5 w-5 rounded-full bg-amber-500/15 text-amber-400 inline-flex items-center justify-center text-xs">✓</span>
+          <span>{{ t.login_feat_3 }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="relative z-10 text-xs text-slate-500 tabular-nums">
+      {{ factory_name }} • v1.0
+    </div>
+  </div>
+
+  <!-- Crisp Centered Login Panel -->
+  <div class="lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-6 sm:p-10">
+    <!-- Top Corner Language & Theme Controls -->
+    <div class="flex items-center justify-between">
+      <div class="flex lg:hidden items-center gap-2.5">
+        <img src="{% static 'img/logo.png' %}" alt="Logo" class="h-8 w-8 rounded-lg object-cover">
+        <span class="text-sm font-semibold">{{ t.app_name }}</span>
+      </div>
+      <div class="ms-auto flex items-center gap-2">
+        <form action="{% url 'web-set-language' %}" method="post">
+          {% csrf_token %}
+          <input type="hidden" name="lang" value="{% if ui_lang == 'ar' %}en{% else %}ar{% endif %}">
+          <input type="hidden" name="next" value="{% url 'web-login' %}">
+          <button type="submit" class="h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-xs font-semibold transition-colors">
+            {% if ui_lang == 'ar' %}English{% else %}العربية{% endif %}
+          </button>
+        </form>
+        <button
+          type="button"
+          @click="toggleDark()"
+          class="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-[#1F2937] bg-white dark:bg-[#111827] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-[#64748B] dark:text-[#94A3B8]"
+        >
+          <svg x-show="!darkMode" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg x-cloak x-show="darkMode" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Centered Login Card -->
+    <div class="w-full max-w-sm mx-auto my-auto py-8" x-data="{ showPass: false, loading: false }">
+      <div class="mb-7">
+        <h2 class="text-2xl font-bold tracking-tight">{{ t.login_welcome }}</h2>
+        <p class="mt-1.5 text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8]">{{ t.login_subtitle }}</p>
+      </div>
+
+      {% if login_error %}
+      <div class="mb-5 p-3.5 rounded-xl bg-[#FFF1F2] dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25 flex items-start gap-2.5 text-xs font-medium text-[#BE123C] dark:text-rose-400">
+        <span class="h-2 w-2 rounded-full bg-[#F43F5E] mt-1 shrink-0"></span>
+        <span>{{ t.login_error }}</span>
+      </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'web-login' %}" @submit="loading = true" class="space-y-4">
+        {% csrf_token %}
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+
+        <div>
+          <label for="id_username" class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">
+            {{ t.login_username }}
+          </label>
+          <input
+            id="id_username"
+            name="username"
+            type="text"
+            required
+            autofocus
+            autocomplete="username"
+            value="{{ username_val }}"
+            class="w-full h-11 px-3.5 text-sm bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 focus:border-[#2563EB] transition"
+          >
+        </div>
+
+        <div>
+          <label for="id_password" class="block text-xs font-medium text-[#475569] dark:text-[#94A3B8] mb-1.5">
+            {{ t.login_password }}
+          </label>
+          <div class="relative">
+            <input
+              id="id_password"
+              name="password"
+              :type="showPass ? 'text' : 'password'"
+              required
+              autocomplete="current-password"
+              class="w-full h-11 ps-3.5 pe-10 text-sm bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 focus:border-[#2563EB] transition"
+            >
+            <button
+              type="button"
+              @click="showPass = !showPass"
+              class="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+              tabindex="-1"
+            >
+              <svg x-show="!showPass" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg x-cloak x-show="showPass" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          :disabled="loading"
+          class="w-full h-11 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+        >
+          <svg x-cloak x-show="loading" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/>
+          </svg>
+          <span x-text="loading ? '{{ t.login_signing_in }}' : '{{ t.login_submit }}'"></span>
+        </button>
+      </form>
+    </div>
+
+    <div class="text-center text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+      {{ t.app_tagline }}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -12,6 +12,7 @@ import '../../features/reports/reports_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/updates/update_composer_screen.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../theme/app_theme.dart';
 
 class _RouterRefreshNotifier extends ChangeNotifier {
   void trigger() => notifyListeners();
@@ -68,11 +69,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/reports',
             builder: (context, state) => const ReportsScreen(),
           ),
-          GoRoute(
-            path: '/settings',
-            builder: (context, state) => const SettingsScreen(),
-          ),
         ],
+      ),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
         path: '/projects/:id',
@@ -94,7 +95,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class _MainShellScaffold extends StatelessWidget {
+class _MainShellScaffold extends ConsumerWidget {
   const _MainShellScaffold({
     required this.location,
     required this.child,
@@ -107,65 +108,80 @@ class _MainShellScaffold extends StatelessWidget {
     if (location.startsWith('/projects')) return 1;
     if (location.startsWith('/attendance')) return 2;
     if (location.startsWith('/reports')) return 3;
-    if (location.startsWith('/settings')) return 4;
     return 0;
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final user = ref.watch(authProvider).user;
     final idx = _selectedIndex();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final showLogFab =
+        (user?.canLogUpdates ?? false) && (idx == 0 || idx == 1);
 
     return Scaffold(
       body: child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: idx,
-        onDestinationSelected: (target) {
-          switch (target) {
-            case 0:
-              context.go('/');
-              break;
-            case 1:
-              context.go('/projects');
-              break;
-            case 2:
-              context.go('/attendance');
-              break;
-            case 3:
-              context.go('/reports');
-              break;
-            case 4:
-              context.go('/settings');
-              break;
-          }
-        },
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.dashboard_outlined),
-            selectedIcon: const Icon(Icons.dashboard_rounded),
-            label: l10n.navDashboard,
+      floatingActionButton: showLogFab
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/updates/new'),
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: Text(
+                l10n.actionLogUpdate,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            )
+          : null,
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: isDark ? AppColors.darkBorder : AppColors.borderLight,
+              width: 1,
+            ),
           ),
-          NavigationDestination(
-            icon: const Icon(Icons.precision_manufacturing_outlined),
-            selectedIcon: const Icon(Icons.precision_manufacturing_rounded),
-            label: l10n.navProjects,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.groups_outlined),
-            selectedIcon: const Icon(Icons.groups_rounded),
-            label: l10n.navAttendance,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.summarize_outlined),
-            selectedIcon: const Icon(Icons.summarize_rounded),
-            label: l10n.navReports,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.settings_outlined),
-            selectedIcon: const Icon(Icons.settings_rounded),
-            label: l10n.navSettings,
-          ),
-        ],
+        ),
+        child: NavigationBar(
+          selectedIndex: idx,
+          onDestinationSelected: (target) {
+            switch (target) {
+              case 0:
+                context.go('/');
+                break;
+              case 1:
+                context.go('/projects');
+                break;
+              case 2:
+                context.go('/attendance');
+                break;
+              case 3:
+                context.go('/reports');
+                break;
+            }
+          },
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.grid_view_outlined),
+              selectedIcon: const Icon(Icons.grid_view_rounded),
+              label: l10n.navDashboard,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.folder_outlined),
+              selectedIcon: const Icon(Icons.folder_rounded),
+              label: l10n.navProjects,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.fact_check_outlined),
+              selectedIcon: const Icon(Icons.fact_check_rounded),
+              label: l10n.navAttendance,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.description_outlined),
+              selectedIcon: const Icon(Icons.description_rounded),
+              label: l10n.navReports,
+            ),
+          ],
+        ),
       ),
     );
   }

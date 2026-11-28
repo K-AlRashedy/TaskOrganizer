@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t.rep_title }}{% endblock %}
+{% block topbar_breadcrumb %}{{ t.nav_reports }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <h1 class="text-xl font-bold tracking-tight">{{ t.rep_title }}</h1>
+
+    <!-- Live HTMX Date + Language Filter Form -->
+    <form
+      hx-get="{% url 'web-reports' %}"
+      hx-target="#report-preview-container"
+      hx-trigger="change"
+      class="flex flex-wrap items-center gap-2.5"
+    >
+      <input
+        type="date"
+        name="date"
+        value="{{ target_date|date:'Y-m-d' }}"
+        class="h-9 px-3 text-xs font-medium tabular-nums rounded-lg bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] focus:outline-none focus:border-[#2563EB]"
+      >
+      <select
+        name="lang"
+        class="h-9 px-3 text-xs font-medium rounded-lg bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1F2937] focus:outline-none focus:border-[#2563EB]"
+      >
+        <option value="ar" {% if report_lang == 'ar' %}selected{% endif %}>{{ t.rep_lang_ar }}</option>
+        <option value="en" {% if report_lang == 'en' %}selected{% endif %}>{{ t.rep_lang_en }}</option>
+      </select>
+    </form>
+  </div>
+
+  <div id="report-preview-container">
+    {% include "webapp/partials/report_preview_card.html" %}
+  </div>
+</div>
+{% endblock %}
