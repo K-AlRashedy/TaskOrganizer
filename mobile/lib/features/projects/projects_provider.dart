@@ -213,7 +213,7 @@ class ProjectsRepository {
         updates = _extractList(results[2].data)
             .map(ProjectUpdateModel.fromJson)
             .toList();
-        await _db.upsertUpdates(updates);
+        await _db.replaceServerUpdatesForProject(projectId, updates);
       } catch (_) {}
     }
 
@@ -252,11 +252,14 @@ class ProjectsRepository {
             taskTitle: u.taskTitle,
             author: u.author,
             authorName: u.authorName,
+            editedBy: u.editedBy,
+            editedByName: u.editedByName,
             updateType: u.updateType,
             description: u.description,
             locationNote: u.locationNote,
             happenedAt: u.happenedAt,
             createdAt: u.createdAt,
+            updatedAt: u.updatedAt,
             photos: u.photos,
             comments: [...u.comments, ...pendingExtra],
             commentsCount: u.comments.length + pendingExtra.length,
@@ -586,14 +589,25 @@ class ProjectsRepository {
   }
 
   Future<void> editProjectUpdate(int updateId, String description) async {
-    await _api.dio.patch(
+    final resp = await _api.dio.patch<Map<String, dynamic>>(
       '/updates/$updateId/',
       data: {'description': description.trim()},
     );
+    if (resp.data != null) {
+      final updated =
+          ProjectUpdateModel.fromJson(resp.data!, syncStatus: 'SYNCED');
+      await _db.upsertUpdates([updated]);
+    }
   }
 
   Future<void> deleteProjectUpdate(int updateId) async {
-    await _api.dio.delete('/updates/$updateId/');
+    try {
+      await _api.dio.delete('/updates/$updateId/');
+    } on DioException catch (e) {
+      // If already deleted on the server (404), clean up the stale local cache row
+      if (e.response?.statusCode != 404) rethrow;
+    }
+    await _db.deleteCachedUpdateByServerId(updateId);
   }
 
   Future<List<TaskModel>> fetchMyTasks({int? assigneeId}) async {

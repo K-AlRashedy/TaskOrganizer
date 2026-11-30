@@ -268,6 +268,26 @@ class AppDatabase extends _$AppDatabase {
   }
 
   // --- Updates ---
+  Future<void> replaceServerUpdatesForProject(
+    int projectId,
+    List<ProjectUpdateModel> updates,
+  ) async {
+    await transaction(() async {
+      await (delete(cachedUpdates)
+            ..where(
+              (u) => u.projectId.equals(projectId) & u.syncStatus.equals('SYNCED'),
+            ))
+          .go();
+      await upsertUpdates(updates);
+    });
+  }
+
+  Future<void> deleteCachedUpdateByServerId(int serverId) async {
+    await (delete(cachedUpdates)
+          ..where((u) => u.serverId.equals(serverId)))
+        .go();
+  }
+
   Future<void> upsertUpdates(List<ProjectUpdateModel> updates) async {
     for (final u in updates) {
       final key = u.clientUuid != null && u.clientUuid!.isNotEmpty
