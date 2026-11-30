@@ -31,6 +31,17 @@ ALERT_RED_BG = colors.HexColor("#FEF2F2")
 _FONTS_REGISTERED = False
 _FONT_REGULAR = "Helvetica"
 _FONT_BOLD = "Helvetica-Bold"
+_ARABIC_PROBE = arabic_reshaper.reshape("التقرير اليومي للمشاريع والصيانة أإآةورزدذلا")
+
+
+def _font_supports_reshaped_arabic(ttfont: TTFont) -> bool:
+    cmap = getattr(ttfont.face, "charToGlyph", None) or {}
+    for ch in _ARABIC_PROBE:
+        if ch.isspace():
+            continue
+        if ord(ch) not in cmap:
+            return False
+    return True
 
 
 def _ensure_fonts() -> tuple[str, str]:
@@ -40,17 +51,27 @@ def _ensure_fonts() -> tuple[str, str]:
 
     fonts_dir = Path(getattr(settings, "FONTS_DIR", Path(settings.BASE_DIR) / "assets" / "fonts"))
     candidates = [
-        (fonts_dir / "Cairo-Regular.ttf", fonts_dir / "Cairo-Bold.ttf", "Cairo", "Cairo-Bold"),
-        (Path(r"C:\Windows\Fonts\arial.ttf"), Path(r"C:\Windows\Fonts\arialbd.ttf"), "ArialCustom", "ArialCustom-Bold"),
+        # Windows system fonts with 100% Arabic Presentation Forms-B glyph coverage
         (Path(r"C:\Windows\Fonts\tahoma.ttf"), Path(r"C:\Windows\Fonts\tahomabd.ttf"), "TahomaCustom", "TahomaCustom-Bold"),
+        (Path(r"C:\Windows\Fonts\arial.ttf"), Path(r"C:\Windows\Fonts\arialbd.ttf"), "ArialCustom", "ArialCustom-Bold"),
+        # Linux / bundled static fonts fallback
+        (Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"), Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"), "DejaVuCustom", "DejaVuCustom-Bold"),
+        (fonts_dir / "Cairo-Regular.ttf", fonts_dir / "Cairo-Bold.ttf", "Cairo", "Cairo-Bold"),
     ]
 
     for reg_path, bold_path, reg_name, bold_name in candidates:
         if reg_path.exists():
             try:
-                pdfmetrics.registerFont(TTFont(reg_name, str(reg_path)))
+                reg_font = TTFont(reg_name, str(reg_path))
+                if not _font_supports_reshaped_arabic(reg_font):
+                    continue
+                pdfmetrics.registerFont(reg_font)
                 if bold_path.exists():
-                    pdfmetrics.registerFont(TTFont(bold_name, str(bold_path)))
+                    bold_font = TTFont(bold_name, str(bold_path))
+                    if _font_supports_reshaped_arabic(bold_font):
+                        pdfmetrics.registerFont(bold_font)
+                    else:
+                        bold_name = reg_name
                 else:
                     bold_name = reg_name
                 _FONT_REGULAR = reg_name
@@ -266,9 +287,9 @@ def generate_daily_summary_pdf(summary_data: dict) -> bytes:
 
     att_table_data = [[p(h, th_style) for h in headers]]
     for row in att["records"]:
-        proj_label = (
+        proj_label = row.get("assigned_projects_label") or (
             f"[{row['assigned_project_code']}] {row['assigned_project_title']}"
-            if row["assigned_project_code"]
+            if row.get("assigned_project_code")
             else "-"
         )
         cells = [

@@ -7,9 +7,6 @@ class DailyAttendance(models.Model):
         PRESENT = "PRESENT", "Present"
         ABSENT = "ABSENT", "Absent"
         LEAVE = "LEAVE", "Leave"
-        ERRAND = "ERRAND", "Errand"
-        LATE = "LATE", "Late"
-        DAY_OFF = "DAY_OFF", "Day Off"
 
     client_uuid = models.UUIDField(unique=True, null=True, blank=True)
     date = models.DateField(db_index=True)
@@ -31,6 +28,11 @@ class DailyAttendance(models.Model):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="attendance_assignments",
+    )
+    assigned_projects = models.ManyToManyField(
+        "projects.Project",
+        blank=True,
+        related_name="daily_attendance_records",
     )
     assigned_task_note = models.CharField(max_length=255, blank=True)
     notes = models.TextField(blank=True)

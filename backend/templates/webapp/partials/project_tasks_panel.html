@@ -71,14 +71,20 @@
             <div class="text-sm font-semibold {% if task.status == 'DONE' %}line-through text-slate-400 dark:text-slate-500{% else %}text-slate-900 dark:text-white{% endif %} truncate">
               {{ task.title }}
             </div>
+            {% if task.description %}
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{{ task.description }}</p>
+            {% endif %}
             <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
               <span class="tabular-nums font-medium">{{ t.task_weight }}: {{ task.weight }}</span>
               {% if task.due_date %}
               <span class="tabular-nums">• {{ task.due_date|date:"Y-m-d" }}</span>
               {% endif %}
               {% for u in task.assigned_to.all %}
-              <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">{{ u.display_name }}</span>
+              <span class="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-[10px] font-semibold text-blue-700 dark:text-blue-300">{{ t.assigned_to_label }}: {{ u.display_name }}</span>
               {% endfor %}
+              {% if task.completed_by %}
+              <span class="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">✓ {{ t.completed_by }}: {{ task.completed_by.display_name }}</span>
+              {% endif %}
             </div>
           </div>
         </div>

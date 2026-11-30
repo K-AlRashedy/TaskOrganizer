@@ -12,6 +12,8 @@ import '../../features/projects/project_detail_screen.dart';
 import '../../features/projects/projects_list_screen.dart';
 import '../../features/reports/reports_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/tasks/my_tasks_screen.dart';
+import '../../features/tasks/side_tasks_screen.dart';
 import '../../features/updates/update_composer_screen.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../l10n/l10n_helpers.dart';
@@ -102,12 +104,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: '/my-tasks',
+        builder: (context, state) => const MyTasksScreen(),
+      ),
+      GoRoute(
+        path: '/side-tasks',
+        builder: (context, state) => const SideTasksScreen(),
+      ),
+      GoRoute(
         path: '/updates/new',
         builder: (context, state) {
           final pid = int.tryParse(
             state.uri.queryParameters['projectId'] ?? '',
           );
-          return UpdateComposerScreen(initialProjectId: pid);
+          final tid = int.tryParse(
+            state.uri.queryParameters['taskId'] ?? '',
+          );
+          return UpdateComposerScreen(
+            initialProjectId: pid,
+            initialTaskId: tid,
+          );
         },
       ),
     ],

@@ -217,6 +217,20 @@ class Task(models.Model):
         blank=True,
         related_name="assigned_tasks",
     )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="created_tasks",
+    )
+    completed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="completed_tasks",
+    )
     due_date = models.DateField(null=True, blank=True)
     weight = models.PositiveSmallIntegerField(
         default=1,
@@ -233,8 +247,11 @@ class Task(models.Model):
     def save(self, *args, **kwargs):
         if self.status == self.Status.DONE and self.completed_at is None:
             self.completed_at = timezone.now()
-        elif self.status != self.Status.DONE and self.completed_at is not None:
-            self.completed_at = None
+        elif self.status != self.Status.DONE:
+            if self.completed_at is not None:
+                self.completed_at = None
+            if self.completed_by_id is not None:
+                self.completed_by = None
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:
@@ -277,7 +294,15 @@ class ProjectUpdate(models.Model):
     description = models.TextField()
     location_note = models.CharField(max_length=200, blank=True)
     happened_at = models.DateTimeField(default=timezone.now, db_index=True)
+    edited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="edited_project_updates",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-happened_at", "-created_at"]
@@ -368,3 +393,180 @@ class UpdateComment(models.Model):
 
     def __str__(self) -> str:
         return f"Comment by {self.author.display_name} on Update #{self.update_id}"
+
+
+class SideTask(models.Model):
+    """Standalone / side task not linked to any project."""
+
+    class Status(models.TextChoices):
+        TODO = "TODO", "To Do"
+        IN_PROGRESS = "IN_PROGRESS", "In Progress"
+        DONE = "DONE", "Done"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    class Priority(models.TextChoices):
+        LOW = "LOW", "Low"
+        MEDIUM = "MEDIUM", "Medium"
+        HIGH = "HIGH", "High"
+        URGENT = "URGENT", "Urgent"
+
+    code = models.CharField(
+        max_length=20,
+        unique=True,
+        blank=True,
+        db_index=True,
+        help_text="Auto-generated unique code (ST-YYYY-NNN).",
+    )
+    title = models.CharField(max_length=200)
+    source = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text="Who requested or originated this side task.",
+    )
+    description = models.TextField(blank=True)
+    what_happened = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.TODO,
+        db_index=True,
+    )
+    priority = models.CharField(
+        max_length=15,
+        choices=Priority.choices,
+        default=Priority.MEDIUM,
+        db_index=True,
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="created_side_tasks",
+    )
+    assigned_to = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name="assigned_side_tasks",
+    )
+    completed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="completed_side_tasks",
+    )
+    due_date = models.DateField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-created_at"]
+
+    @classmethod
+    def generate_next_code(cls) -> str:
+        year = timezone.localdate().year
+        prefix = f"ST-{year}-"
+        existing = cls.objects.filter(code__startswith=prefix).values_list("code", flat=True)
+        max_seq = 0
+        pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$")
+        for code in existing:
+            match = pattern.match(code)
+            if match:
+                max_seq = max(max_seq, int(match.group(1)))
+        return f"{prefix}{max_seq + 1:03d}"
+
+    def save(self, *args, **kwargs):
+        if self.status == self.Status.DONE and self.completed_at is None:
+            self.completed_at = timezone.now()
+        elif self.status != self.Status.DONE:
+            if self.completed_at is not None:
+                self.completed_at = None
+            if self.completed_by_id is not None:
+                self.completed_by = None
+        if not self.code:
+            with transaction.atomic():
+                self.code = self.generate_next_code()
+                super().save(*args, **kwargs)
+            return
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"[{self.code}] {self.title}"
+
+
+class SideTaskUpdate(models.Model):
+    """Follow-up log entry on a standalone SideTask."""
+
+    side_task = models.ForeignKey(
+        SideTask,
+        on_delete=models.CASCADE,
+        related_name="updates",
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="side_task_updates",
+    )
+    body = models.TextField()
+    edited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="edited_side_task_updates",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Follow-up on [{self.side_task.code}] by {self.author.display_name}"
+
+
+class SideTaskPhoto(models.Model):
+    """Photo attached to a SideTaskUpdate."""
+
+    update = models.ForeignKey(
+        SideTaskUpdate,
+        on_delete=models.CASCADE,
+        related_name="photos",
+    )
+    image = models.ImageField(upload_to="side_tasks/%Y/%m/")
+    thumbnail = models.ImageField(upload_to="side_tasks/thumbs/%Y/%m/", blank=True)
+    caption = models.CharField(max_length=255, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["uploaded_at", "id"]
+
+    def _generate_thumbnail(self) -> None:
+        if not self.image:
+            return
+        try:
+            self.image.seek(0)
+            with Image.open(self.image) as img:
+                img = ImageOps.exif_transpose(img)
+                if img.mode not in ("RGB", "RGBA"):
+                    img = img.convert("RGB")
+                img.thumbnail((420, 420), Image.Resampling.LANCZOS)
+                buffer = io.BytesIO()
+                img.save(buffer, format="WEBP", quality=78, method=4)
+                buffer.seek(0)
+                base_name = os.path.splitext(os.path.basename(self.image.name))[0]
+                thumb_name = f"{base_name}_thumb.webp"
+                self.thumbnail.save(thumb_name, ContentFile(buffer.read()), save=False)
+            self.image.seek(0)
+        except Exception as exc:
+            logger.warning("Failed to generate thumbnail for SideTaskPhoto %s: %s", self.pk, exc)
+
+    def save(self, *args, **kwargs):
+        if self.image and not self.thumbnail:
+            self._generate_thumbnail()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"Photo for SideTaskUpdate #{self.update_id}"

@@ -179,6 +179,24 @@
         </a>
 
         <a
+          href="{% url 'web-my-tasks' %}"
+          class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'my_tasks' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
+        >
+          {% if active_nav == 'my_tasks' %}<span class="absolute start-0 top-2 bottom-2 w-1 rounded-e-full bg-blue-500"></span>{% endif %}
+          <i data-lucide="clipboard-list" class="w-[18px] h-[18px] shrink-0 {% if active_nav == 'my_tasks' %}text-blue-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}"></i>
+          <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_my_tasks }}</span>
+        </a>
+
+        <a
+          href="{% url 'web-side-tasks' %}"
+          class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'side_tasks' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
+        >
+          {% if active_nav == 'side_tasks' %}<span class="absolute start-0 top-2 bottom-2 w-1 rounded-e-full bg-blue-500"></span>{% endif %}
+          <i data-lucide="zap" class="w-[18px] h-[18px] shrink-0 {% if active_nav == 'side_tasks' %}text-blue-400{% else %}text-slate-400 group-hover:text-slate-200{% endif %}"></i>
+          <span x-show="!sidebarCollapsed" class="truncate">{{ t.nav_side_tasks }}</span>
+        </a>
+
+        <a
           href="{% url 'web-chat' %}"
           class="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all {% if active_nav == 'chat' %}bg-blue-600/15 text-white ring-1 ring-inset ring-blue-500/30{% else %}text-slate-400 hover:text-white hover:bg-white/[0.05]{% endif %}"
         >
@@ -630,20 +648,30 @@
             ></textarea>
           </div>
 
-          <!-- Multi-Photo Drag/Drop Uploader -->
+          <!-- Multi-Photo Drag/Drop Uploader (accumulates multiple selections) -->
           <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.update_photos }}</label>
-            <label class="flex flex-col items-center justify-center p-5 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl bg-slate-50/70 dark:bg-[#090D16] hover:border-blue-500 hover:bg-blue-50/30 dark:hover:bg-blue-500/5 cursor-pointer transition-all">
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ t.update_photos }}</label>
+              <span x-show="stagedPhotos.length > 0" x-text="stagedPhotos.length + ' {{ t.update_photos }}'" class="text-[11px] font-bold text-blue-600 dark:text-blue-400"></span>
+            </div>
+            <label
+              @dragover.prevent="$el.classList.add('border-blue-500', 'bg-blue-50/40')"
+              @dragleave.prevent="$el.classList.remove('border-blue-500', 'bg-blue-50/40')"
+              @drop.prevent="$el.classList.remove('border-blue-500', 'bg-blue-50/40'); addDrawerPhotoFiles($event.dataTransfer.files)"
+              class="flex flex-col items-center justify-center p-5 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl bg-slate-50/70 dark:bg-[#090D16] hover:border-blue-500 hover:bg-blue-50/30 dark:hover:bg-blue-500/5 cursor-pointer transition-all"
+            >
               <span class="h-10 w-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 inline-flex items-center justify-center mb-2 shadow-xs">
                 <i data-lucide="image-plus" class="w-5 h-5"></i>
               </span>
-              <span class="text-xs font-medium text-slate-600 dark:text-slate-400 text-center">{{ t.update_photos_hint }}</span>
-              <input type="file" name="photos" multiple accept="image/*" class="hidden" @change="handleDrawerPhotos($event)">
+              <span class="text-xs font-medium text-slate-600 dark:text-slate-400 text-center" x-text="stagedPhotos.length > 0 ? '{{ t.add_more_photos }}' : '{{ t.update_photos_hint }}'"></span>
+              <input type="file" multiple accept="image/*" class="hidden" @change="handleDrawerPhotos($event)">
             </label>
+            <!-- Real synced file input holding all accumulated photos -->
+            <input type="file" x-ref="drawerPhotosRealInput" name="photos" multiple accept="image/*" class="hidden">
 
             <template x-if="stagedPhotos.length > 0">
               <div class="mt-3 space-y-2">
-                <template x-for="(ph, idx) in stagedPhotos" :key="idx">
+                <template x-for="(ph, idx) in stagedPhotos" :key="ph.id">
                   <div class="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090D16]">
                     <img :src="ph.preview" class="h-12 w-12 rounded-lg object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700">
                     <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -657,6 +685,14 @@
                       </select>
                       <input type="text" name="photo_captions" placeholder="..." class="h-8 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827]">
                     </div>
+                    <button
+                      type="button"
+                      @click="removeDrawerPhoto(idx)"
+                      class="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 inline-flex items-center justify-center shrink-0 transition"
+                      title="{{ t.btn_delete }}"
+                    >
+                      <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
                   </div>
                 </template>
               </div>
@@ -974,16 +1010,50 @@
             }, 30);
           }
           this.stagedPhotos = [];
+          this.syncDrawerPhotosInput();
           this.submittingUpdate = false;
           this.updateDrawerOpen = true;
+          if (detail && detail.taskId) {
+            const targetTaskId = String(detail.taskId);
+            setTimeout(() => {
+              const taskSel = document.getElementById('drawer-task-select');
+              if (taskSel) taskSel.value = targetTaskId;
+            }, 350);
+          }
           this.$nextTick(() => refreshLucideIcons());
         },
         handleDrawerPhotos(event) {
-          const files = Array.from(event.target.files || []);
-          this.stagedPhotos = files.map((file) => ({
-            name: file.name,
-            preview: URL.createObjectURL(file),
-          }));
+          this.addDrawerPhotoFiles(event.target.files);
+          event.target.value = '';
+        },
+        addDrawerPhotoFiles(fileList) {
+          const files = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith('image/'));
+          for (const file of files) {
+            this.stagedPhotos.push({
+              id: Date.now() + '-' + Math.random().toString(36).slice(2),
+              file,
+              name: file.name,
+              preview: URL.createObjectURL(file),
+            });
+          }
+          this.syncDrawerPhotosInput();
+          this.$nextTick(() => refreshLucideIcons());
+        },
+        removeDrawerPhoto(idx) {
+          const removed = this.stagedPhotos.splice(idx, 1);
+          if (removed[0] && removed[0].preview) {
+            URL.revokeObjectURL(removed[0].preview);
+          }
+          this.syncDrawerPhotosInput();
+        },
+        syncDrawerPhotosInput() {
+          const input = this.$refs.drawerPhotosRealInput;
+          if (!input || typeof DataTransfer === 'undefined') return;
+          const dt = new DataTransfer();
+          for (const ph of this.stagedPhotos) {
+            if (ph.file) dt.items.add(ph.file);
+          }
+          input.files = dt.files;
         },
         openQrModal() {
           this.qrModalOpen = true;

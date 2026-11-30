@@ -77,8 +77,8 @@ class TaskPermission(permissions.BasePermission):
     """
     RBAC for Tasks:
     - ADMIN & ENGINEER: Full CRUD.
-    - TECHNICIAN: Read all tasks on visible projects; PATCH/PUT only status of tasks assigned to them.
-    - MANAGER: Read-only.
+    - TECHNICIAN: Read all tasks on visible projects; PATCH/PUT status of tasks assigned to them or unassigned.
+    - MANAGER: Read-only (or assign/edit? Manager follows up on projects & updates).
     """
 
     def has_permission(self, request, view):
@@ -100,9 +100,9 @@ class TaskPermission(permissions.BasePermission):
         if request.user.role == User.Role.TECHNICIAN:
             if request.method not in {"PATCH", "PUT"}:
                 return False
-            # Technicians may only update tasks assigned to them (or open unassigned tasks on their project? Spec: assigned to them)
             is_assigned = obj.assigned_to.filter(pk=request.user.pk).exists()
-            if not is_assigned:
+            is_unassigned = not obj.assigned_to.exists()
+            if not (is_assigned or is_unassigned):
                 return False
             allowed_fields = {"status"}
             incoming_fields = set(request.data.keys())
@@ -113,8 +113,9 @@ class TaskPermission(permissions.BasePermission):
 class UpdateAndPhotoPermission(permissions.BasePermission):
     """
     RBAC for Project Updates & Photos:
-    - ADMIN, ENGINEER, TECHNICIAN: Read & Create (ADMIN/ENGINEER may also edit/delete).
-    - MANAGER: Read-only (cannot log field updates directly; communicates via comments).
+    - ADMIN (Super Admin): Read, Create, Edit, and ONLY role allowed to Delete updates.
+    - ENGINEER & MANAGER: Read, Create, Edit text (cannot delete updates).
+    - TECHNICIAN: Read & Create (cannot edit or delete).
     """
 
     def has_permission(self, request, view):
@@ -122,8 +123,12 @@ class UpdateAndPhotoPermission(permissions.BasePermission):
             return False
         if request.method in permissions.SAFE_METHODS:
             return True
-        if request.user.is_admin_role or request.user.role == User.Role.ENGINEER:
+        if request.user.is_admin_role:
             return True
+        if request.method == "DELETE":
+            return False
+        if request.user.role in {User.Role.ENGINEER, User.Role.MANAGER}:
+            return request.method in {"POST", "PUT", "PATCH"}
         if request.user.role == User.Role.TECHNICIAN:
             return request.method == "POST"
         return False
@@ -131,11 +136,51 @@ class UpdateAndPhotoPermission(permissions.BasePermission):
     def has_object_permission(self, request, view, obj):
         if request.method in permissions.SAFE_METHODS:
             return True
-        if request.user.is_admin_role or request.user.role == User.Role.ENGINEER:
+        if request.user.is_admin_role:
             return True
-        # Technicians can upload photos to updates on POST
+        if request.method == "DELETE":
+            return False
+        if request.user.role in {User.Role.ENGINEER, User.Role.MANAGER}:
+            return request.method in {"POST", "PUT", "PATCH"}
         if request.user.role == User.Role.TECHNICIAN and request.method == "POST":
             return True
+        return False
+
+
+class SideTaskPermission(permissions.BasePermission):
+    """
+    RBAC for Standalone Side Tasks:
+    - All authenticated users can read and create side tasks.
+    - ADMIN, ENGINEER, MANAGER can edit all fields.
+    - TECHNICIAN can update status / what_happened on assigned or unassigned side tasks.
+    - Only ADMIN can delete side tasks.
+    """
+
+    def has_permission(self, request, view):
+        if not _is_authenticated(request):
+            return False
+        if request.method in permissions.SAFE_METHODS or request.method == "POST":
+            return True
+        if request.user.is_admin_role:
+            return True
+        if request.method == "DELETE":
+            return False
+        return request.method in {"PUT", "PATCH"}
+
+    def has_object_permission(self, request, view, obj):
+        if request.method in permissions.SAFE_METHODS or request.method == "POST":
+            return True
+        if request.user.is_admin_role:
+            return True
+        if request.method == "DELETE":
+            return False
+        if request.user.role in {User.Role.ENGINEER, User.Role.MANAGER}:
+            return True
+        if request.user.role == User.Role.TECHNICIAN:
+            is_assigned = obj.assigned_to.filter(pk=request.user.pk).exists()
+            is_unassigned = not obj.assigned_to.exists()
+            is_creator = obj.created_by_id == request.user.pk
+            return is_assigned or is_unassigned or is_creator
         return False
 
 

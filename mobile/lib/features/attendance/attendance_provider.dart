@@ -75,7 +75,10 @@ class AttendanceRepository {
         'technician': r.technicianId,
         'status': r.status,
         'check_in_time': r.checkInTime,
-        'assigned_project': r.assignedProjectId,
+        'assigned_project': r.assignedProjectIds.isNotEmpty
+            ? r.assignedProjectIds.first
+            : r.assignedProjectId,
+        'assigned_projects': r.assignedProjectIds,
         'assigned_task_note': r.assignedTaskNote,
         'notes': r.notes,
       };

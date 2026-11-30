@@ -25,13 +25,47 @@ urlpatterns = [
         name="web-task-create",
     ),
     path("tasks/<int:task_id>/toggle/", views.task_toggle_view, name="web-task-toggle"),
+    path("tasks/<int:task_id>/assign/", views.task_assign_view, name="web-task-assign"),
     path("tasks/<int:task_id>/delete/", views.task_delete_view, name="web-task-delete"),
+    path("my-tasks/", views.my_tasks_view, name="web-my-tasks"),
+    path("side-tasks/", views.side_tasks_view, name="web-side-tasks"),
+    path(
+        "side-tasks/<int:side_task_id>/toggle/",
+        views.side_task_toggle_view,
+        name="web-side-task-toggle",
+    ),
+    path(
+        "side-tasks/<int:side_task_id>/edit/",
+        views.side_task_edit_view,
+        name="web-side-task-edit",
+    ),
+    path(
+        "side-tasks/<int:side_task_id>/delete/",
+        views.side_task_delete_view,
+        name="web-side-task-delete",
+    ),
+    path(
+        "side-tasks/<int:side_task_id>/followups/create/",
+        views.side_task_followup_create_view,
+        name="web-side-task-followup-create",
+    ),
+    path(
+        "side-task-updates/<int:update_id>/edit/",
+        views.side_task_update_edit_view,
+        name="web-side-task-update-edit",
+    ),
+    path(
+        "side-task-updates/<int:update_id>/delete/",
+        views.side_task_update_delete_view,
+        name="web-side-task-update-delete",
+    ),
     path(
         "updates/tasks-options/",
         views.project_tasks_options_view,
         name="web-project-tasks-options",
     ),
     path("updates/create/", views.update_create_view, name="web-update-create"),
+    path("updates/<int:update_id>/edit/", views.update_edit_view, name="web-update-edit"),
     path("updates/<int:update_id>/delete/", views.update_delete_view, name="web-update-delete"),
     path(
         "updates/<int:update_id>/comments/create/",

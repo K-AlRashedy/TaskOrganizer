@@ -41,6 +41,9 @@ from apps.projects.views import (
     ProjectTasksListCreateView,
     ProjectUpdateViewSet,
     ProjectViewSet,
+    SideTaskUpdateDetailView,
+    SideTaskUpdatesView,
+    SideTaskViewSet,
     TaskViewSet,
     UpdateCommentsView,
     UpdatePhotosView,
@@ -55,6 +58,7 @@ router = DefaultRouter()
 router.register(r"users", UserViewSet, basename="user")
 router.register(r"projects", ProjectViewSet, basename="project")
 router.register(r"tasks", TaskViewSet, basename="task")
+router.register(r"side-tasks", SideTaskViewSet, basename="side-task")
 router.register(r"updates", ProjectUpdateViewSet, basename="project-update")
 
 api_v1_patterns = [
@@ -82,6 +86,16 @@ api_v1_patterns = [
         "updates/<int:update_id>/comments/",
         UpdateCommentsView.as_view(),
         name="update-comments",
+    ),
+    path(
+        "side-tasks/<int:side_task_id>/updates/",
+        SideTaskUpdatesView.as_view(),
+        name="side-task-updates",
+    ),
+    path(
+        "side-task-updates/<int:update_id>/",
+        SideTaskUpdateDetailView.as_view(),
+        name="side-task-update-detail",
     ),
     # Attendance & Monthly Reports
     path("attendance/daily/", DailyAttendanceView.as_view(), name="attendance-daily"),

@@ -15,6 +15,7 @@ from apps.accounts.models import User
 from apps.accounts.permissions import (
     CommentPermission,
     ProjectPermission,
+    SideTaskPermission,
     TaskPermission,
     UpdateAndPhotoPermission,
 )
@@ -23,10 +24,21 @@ from apps.notifications.service import set_current_actor
 from apps.notifications.telegram import notify_comment_created, notify_project_update
 
 from .filters import ProjectFilter, ProjectUpdateFilter, TaskFilter
-from .models import Project, ProjectUpdate, Task, UpdateComment, UpdatePhoto
+from .models import (
+    Project,
+    ProjectUpdate,
+    SideTask,
+    SideTaskPhoto,
+    SideTaskUpdate,
+    Task,
+    UpdateComment,
+    UpdatePhoto,
+)
 from .serializers import (
     ProjectSerializer,
     ProjectUpdateSerializer,
+    SideTaskSerializer,
+    SideTaskUpdateSerializer,
     TaskSerializer,
     UpdateCommentSerializer,
     UpdatePhotoSerializer,
@@ -59,6 +71,7 @@ def _visible_projects_for_user(user: User):
             | Q(assigned_members=user)
             | Q(tasks__assigned_to=user)
             | Q(lead_engineer=user)
+            | Q(daily_attendance_records__technician=user)
         ).distinct()
     return qs
 
@@ -120,14 +133,23 @@ class DashboardSummaryView(APIView):
         for row in today_records.values("status").annotate(c=Count("id")):
             counts[row["status"]] = row["c"]
 
-        on_duty_count = counts["PRESENT"] + counts["LATE"] + counts["ERRAND"]
+        on_duty_count = counts.get("PRESENT", 0)
 
         updates_qs = (
             ProjectUpdate.objects.filter(project__in=projects_qs)
-            .select_related("project", "task", "author")
+            .select_related("project", "task", "author", "edited_by")
             .prefetch_related("photos", "comments__author", "comments__mentioned_users")
             .order_by("-happened_at", "-created_at")[:10]
         )
+
+        my_tasks_count = (
+            Task.objects.filter(assigned_to=request.user)
+            .exclude(status=Task.Status.DONE)
+            .count()
+        )
+        open_side_tasks_count = SideTask.objects.exclude(
+            status__in=[SideTask.Status.DONE, SideTask.Status.CANCELLED]
+        ).count()
 
         return Response(
             {
@@ -139,17 +161,19 @@ class DashboardSummaryView(APIView):
                 "blocked_count": waiting_parts_count + waiting_decision_count,
                 "overdue_count": overdue_count,
                 "completed_this_month_count": completed_this_month_count,
+                "my_tasks_count": my_tasks_count,
+                "open_side_tasks_count": open_side_tasks_count,
                 "attendance_today": {
                     "date": today.isoformat(),
                     "total_field_members": total_field_members,
                     "recorded_count": today_records.count(),
                     "on_duty_count": on_duty_count,
-                    "present_count": counts["PRESENT"],
-                    "late_count": counts["LATE"],
-                    "absent_count": counts["ABSENT"],
-                    "leave_count": counts["LEAVE"],
-                    "errand_count": counts["ERRAND"],
-                    "day_off_count": counts["DAY_OFF"],
+                    "present_count": counts.get("PRESENT", 0),
+                    "late_count": 0,
+                    "absent_count": counts.get("ABSENT", 0),
+                    "leave_count": counts.get("LEAVE", 0),
+                    "errand_count": 0,
+                    "day_off_count": 0,
                 },
                 "recent_updates": ProjectUpdateSerializer(
                     updates_qs,
@@ -216,7 +240,7 @@ class ProjectTasksListCreateView(generics.ListCreateAPIView):
         project = self.get_project()
         return (
             Task.objects.filter(project=project)
-            .select_related("project")
+            .select_related("project", "created_by", "completed_by")
             .prefetch_related("assigned_to")
             .order_by("order", "id")
         )
@@ -228,7 +252,7 @@ class ProjectTasksListCreateView(generics.ListCreateAPIView):
         if client_uuid:
             existing = (
                 Task.objects.filter(client_uuid=client_uuid)
-                .select_related("project")
+                .select_related("project", "created_by", "completed_by")
                 .prefetch_related("assigned_to")
                 .first()
             )
@@ -244,7 +268,7 @@ class ProjectTasksListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         try:
             with transaction.atomic():
-                task = serializer.save(project=project)
+                task = serializer.save(project=project, created_by=request.user)
         except IntegrityError:
             if client_uuid:
                 existing = Task.objects.get(client_uuid=client_uuid)
@@ -268,19 +292,27 @@ class TaskViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         set_current_actor(self.request.user)
         visible_projects = _visible_projects_for_user(self.request.user)
-        return (
+        qs = (
             Task.objects.filter(project__in=visible_projects)
-            .select_related("project")
+            .select_related("project", "created_by", "completed_by")
             .prefetch_related("assigned_to")
             .order_by("order", "id")
         )
+        mine = (self.request.query_params.get("mine") or "").strip().lower()
+        if mine in {"1", "true", "yes"}:
+            qs = qs.filter(assigned_to=self.request.user)
+        assignee = (self.request.query_params.get("assignee") or "").strip()
+        if assignee.isdigit():
+            qs = qs.filter(assigned_to__id=int(assignee))
+        return qs.distinct()
 
     def create(self, request, *args, **kwargs):
+        set_current_actor(request.user)
         client_uuid = _parse_optional_uuid(request.data.get("client_uuid"))
         if client_uuid:
             existing = (
                 Task.objects.filter(client_uuid=client_uuid)
-                .select_related("project")
+                .select_related("project", "created_by", "completed_by")
                 .prefetch_related("assigned_to")
                 .first()
             )
@@ -294,7 +326,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         try:
             with transaction.atomic():
-                task = serializer.save()
+                task = serializer.save(created_by=request.user)
         except IntegrityError:
             if client_uuid:
                 existing = Task.objects.get(client_uuid=client_uuid)
@@ -304,6 +336,24 @@ class TaskViewSet(viewsets.ModelViewSet):
                 )
             raise
         return Response(self.get_serializer(task).data, status=status.HTTP_201_CREATED)
+
+    def perform_update(self, serializer):
+        set_current_actor(self.request.user)
+        old_status = serializer.instance.status
+        new_status = serializer.validated_data.get("status", old_status)
+        extra = {}
+        if new_status == Task.Status.DONE and old_status != Task.Status.DONE:
+            extra["completed_by"] = self.request.user
+        elif new_status != Task.Status.DONE and old_status == Task.Status.DONE:
+            extra["completed_by"] = None
+        task = serializer.save(**extra)
+        # If a technician closes an unassigned task, also record them as assigned
+        if (
+            new_status == Task.Status.DONE
+            and self.request.user.is_technician_role
+            and not task.assigned_to.exists()
+        ):
+            task.assigned_to.add(self.request.user)
 
 
 class ProjectUpdateViewSet(viewsets.ModelViewSet):
@@ -318,10 +368,14 @@ class ProjectUpdateViewSet(viewsets.ModelViewSet):
         visible_projects = _visible_projects_for_user(self.request.user)
         return (
             ProjectUpdate.objects.filter(project__in=visible_projects)
-            .select_related("project", "task", "author")
+            .select_related("project", "task", "author", "edited_by")
             .prefetch_related("photos", "comments__author", "comments__mentioned_users")
             .order_by("-happened_at", "-created_at")
         )
+
+    def perform_update(self, serializer):
+        set_current_actor(self.request.user)
+        serializer.save(edited_by=self.request.user)
 
     def create(self, request, *args, **kwargs):
         client_uuid = _parse_optional_uuid(request.data.get("client_uuid"))
@@ -539,3 +593,120 @@ class UpdateCommentsView(generics.ListCreateAPIView):
             self.get_serializer(comment).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class SideTaskViewSet(viewsets.ModelViewSet):
+    """Standalone / Side Tasks endpoint (/api/v1/side-tasks/)."""
+
+    serializer_class = SideTaskSerializer
+    permission_classes = [SideTaskPermission]
+    search_fields = ["code", "title", "source", "description", "what_happened"]
+    ordering_fields = ["updated_at", "created_at", "due_date", "status", "priority"]
+
+    def get_queryset(self):
+        set_current_actor(self.request.user)
+        qs = (
+            SideTask.objects.select_related("created_by", "completed_by")
+            .prefetch_related(
+                "assigned_to",
+                "updates__author",
+                "updates__edited_by",
+                "updates__photos",
+            )
+            .order_by("-updated_at", "-created_at")
+        )
+        status_param = (self.request.query_params.get("status") or "").strip().upper()
+        if status_param and status_param in dict(SideTask.Status.choices):
+            qs = qs.filter(status=status_param)
+        mine = (self.request.query_params.get("mine") or "").strip().lower()
+        if mine in {"1", "true", "yes"}:
+            qs = qs.filter(Q(assigned_to=self.request.user) | Q(created_by=self.request.user)).distinct()
+        return qs
+
+    def perform_create(self, serializer):
+        set_current_actor(self.request.user)
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        set_current_actor(self.request.user)
+        old_status = serializer.instance.status
+        new_status = serializer.validated_data.get("status", old_status)
+        extra = {}
+        if new_status == SideTask.Status.DONE and old_status != SideTask.Status.DONE:
+            extra["completed_by"] = self.request.user
+        elif new_status != SideTask.Status.DONE and old_status == SideTask.Status.DONE:
+            extra["completed_by"] = None
+        task = serializer.save(**extra)
+        if (
+            new_status == SideTask.Status.DONE
+            and self.request.user.is_technician_role
+            and not task.assigned_to.exists()
+        ):
+            task.assigned_to.add(self.request.user)
+
+
+class SideTaskUpdatesView(APIView):
+    """
+    GET /api/v1/side-tasks/{side_task_id}/updates/
+    POST /api/v1/side-tasks/{side_task_id}/updates/ (supports JSON or multipart with multiple 'photos'/'images')
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [parsers.MultiPartParser, parsers.FormParser, parsers.JSONParser]
+
+    def get(self, request, side_task_id: int):
+        side_task = get_object_or_404(SideTask, pk=side_task_id)
+        qs = side_task.updates.select_related("author", "edited_by").prefetch_related("photos")
+        return Response(
+            SideTaskUpdateSerializer(qs, many=True, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request, side_task_id: int):
+        set_current_actor(request.user)
+        side_task = get_object_or_404(SideTask, pk=side_task_id)
+        body = (request.data.get("body") or "").strip()
+        if not body:
+            raise ValidationError({"body": "This field is required."})
+        with transaction.atomic():
+            upd = SideTaskUpdate.objects.create(
+                side_task=side_task,
+                author=request.user,
+                body=body,
+            )
+            files = request.FILES.getlist("photos") or request.FILES.getlist("images")
+            for f in files:
+                SideTaskPhoto.objects.create(update=upd, image=f)
+        return Response(
+            SideTaskUpdateSerializer(upd, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class SideTaskUpdateDetailView(APIView):
+    """
+    PATCH /api/v1/side-task-updates/{update_id}/ (ADMIN, ENGINEER, MANAGER)
+    DELETE /api/v1/side-task-updates/{update_id}/ (ADMIN ONLY)
+    """
+
+    permission_classes = [UpdateAndPhotoPermission]
+
+    def patch(self, request, update_id: int):
+        upd = get_object_or_404(SideTaskUpdate, pk=update_id)
+        self.check_object_permissions(request, upd)
+        body = (request.data.get("body") or "").strip()
+        if not body:
+            raise ValidationError({"body": "This field is required."})
+        upd.body = body
+        upd.edited_by = request.user
+        upd.save(update_fields=["body", "edited_by", "updated_at"])
+        return Response(
+            SideTaskUpdateSerializer(upd, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request, update_id: int):
+        upd = get_object_or_404(SideTaskUpdate, pk=update_id)
+        self.check_object_permissions(request, upd)
+        upd.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

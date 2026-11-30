@@ -34,7 +34,10 @@ class UserModel {
 
   bool get canManageProjects => isAdmin || isEngineer;
   bool get canManageAttendance => isAdmin || isEngineer;
-  bool get canLogUpdates => isAdmin || isEngineer || isTechnician;
+  bool get canLogUpdates => isAdmin || isEngineer || isManager || isTechnician;
+  bool get canEditUpdates => isAdmin || isEngineer || isManager;
+  bool get canDeleteUpdates => isAdmin;
+  bool get isSupervisor => isAdmin || isEngineer || isManager;
   bool get canAccessReports => isAdmin || isEngineer || isManager;
   bool get canViewQrSetup => isAdmin || isEngineer;
 
@@ -207,6 +210,9 @@ class TaskModel {
   const TaskModel({
     required this.id,
     required this.projectId,
+    this.projectCode = '',
+    this.projectTitle = '',
+    this.projectLocation = '',
     required this.title,
     required this.description,
     required this.stage,
@@ -217,6 +223,8 @@ class TaskModel {
     this.dueDate,
     this.completedAt,
     this.assignedTo = const [],
+    this.createdBy,
+    this.completedBy,
     this.projectProgressPercent,
     this.syncStatus = 'SYNCED',
   });
@@ -224,6 +232,9 @@ class TaskModel {
   final int id;
   final String? clientUuid;
   final int projectId;
+  final String projectCode;
+  final String projectTitle;
+  final String projectLocation;
   final String title;
   final String description;
   final String stage;
@@ -233,6 +244,8 @@ class TaskModel {
   final String? dueDate;
   final String? completedAt;
   final List<UserModel> assignedTo;
+  final UserModel? createdBy;
+  final UserModel? completedBy;
   final int? projectProgressPercent;
   final String syncStatus;
 
@@ -241,12 +254,17 @@ class TaskModel {
   TaskModel copyWith({
     int? id,
     String? status,
+    UserModel? completedBy,
+    bool clearCompletedBy = false,
     String? syncStatus,
   }) {
     return TaskModel(
       id: id ?? this.id,
       clientUuid: clientUuid,
       projectId: projectId,
+      projectCode: projectCode,
+      projectTitle: projectTitle,
+      projectLocation: projectLocation,
       title: title,
       description: description,
       stage: stage,
@@ -256,6 +274,8 @@ class TaskModel {
       dueDate: dueDate,
       completedAt: completedAt,
       assignedTo: assignedTo,
+      createdBy: createdBy,
+      completedBy: clearCompletedBy ? null : (completedBy ?? this.completedBy),
       projectProgressPercent: projectProgressPercent,
       syncStatus: syncStatus ?? this.syncStatus,
     );
@@ -270,6 +290,9 @@ class TaskModel {
       id: (json['id'] as num?)?.toInt() ?? 0,
       clientUuid: json['client_uuid']?.toString(),
       projectId: (json['project'] as num?)?.toInt() ?? 0,
+      projectCode: (json['project_code'] ?? '').toString(),
+      projectTitle: (json['project_title'] ?? '').toString(),
+      projectLocation: (json['project_location'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       stage: (json['stage'] ?? 'OTHER').toString(),
@@ -282,6 +305,14 @@ class TaskModel {
           .whereType<Map<String, dynamic>>()
           .map(UserModel.fromJson)
           .toList(),
+      createdBy: json['created_by_detail'] is Map<String, dynamic>
+          ? UserModel.fromJson(json['created_by_detail'] as Map<String, dynamic>)
+          : null,
+      completedBy: json['completed_by_detail'] is Map<String, dynamic>
+          ? UserModel.fromJson(
+              json['completed_by_detail'] as Map<String, dynamic>,
+            )
+          : null,
       projectProgressPercent:
           (json['project_progress_percent'] as num?)?.toInt(),
       syncStatus: (json['sync_status'] ?? syncStatus).toString(),
@@ -292,6 +323,9 @@ class TaskModel {
         'id': id,
         'client_uuid': clientUuid,
         'project': projectId,
+        'project_code': projectCode,
+        'project_title': projectTitle,
+        'project_location': projectLocation,
         'title': title,
         'description': description,
         'stage': stage,
@@ -301,6 +335,8 @@ class TaskModel {
         'due_date': dueDate,
         'completed_at': completedAt,
         'assigned_to_detail': assignedTo.map((e) => e.toJson()).toList(),
+        'created_by_detail': createdBy?.toJson(),
+        'completed_by_detail': completedBy?.toJson(),
         'project_progress_percent': projectProgressPercent,
         'sync_status': syncStatus,
       };
@@ -429,11 +465,14 @@ class ProjectUpdateModel {
     this.taskTitle,
     this.author,
     required this.authorName,
+    this.editedBy,
+    this.editedByName,
     required this.updateType,
     required this.description,
     this.locationNote = '',
     required this.happenedAt,
     this.createdAt,
+    this.updatedAt,
     this.photos = const [],
     this.comments = const [],
     this.commentsCount = 0,
@@ -450,11 +489,14 @@ class ProjectUpdateModel {
   final String? taskTitle;
   final UserModel? author;
   final String authorName;
+  final UserModel? editedBy;
+  final String? editedByName;
   final String updateType;
   final String description;
   final String locationNote;
   final String happenedAt;
   final String? createdAt;
+  final String? updatedAt;
   final List<UpdatePhotoModel> photos;
   final List<UpdateCommentModel> comments;
   final int commentsCount;
@@ -466,6 +508,9 @@ class ProjectUpdateModel {
   }) {
     final authorDetail = json['author_detail'] is Map<String, dynamic>
         ? UserModel.fromJson(json['author_detail'] as Map<String, dynamic>)
+        : null;
+    final editedByDetail = json['edited_by_detail'] is Map<String, dynamic>
+        ? UserModel.fromJson(json['edited_by_detail'] as Map<String, dynamic>)
         : null;
     final photosRaw = json['photos'] as List<dynamic>? ?? [];
     final commentsRaw = json['comments'] as List<dynamic>? ?? [];
@@ -481,12 +526,15 @@ class ProjectUpdateModel {
       author: authorDetail,
       authorName: authorDetail?.displayName ??
           (json['author_name'] ?? '').toString(),
+      editedBy: editedByDetail,
+      editedByName: editedByDetail?.displayName,
       updateType: (json['update_type'] ?? 'PROGRESS').toString(),
       description: (json['description'] ?? '').toString(),
       locationNote: (json['location_note'] ?? '').toString(),
       happenedAt: (json['happened_at'] ?? DateTime.now().toIso8601String())
           .toString(),
       createdAt: json['created_at']?.toString(),
+      updatedAt: json['updated_at']?.toString(),
       photos: photosRaw
           .whereType<Map<String, dynamic>>()
           .map(UpdatePhotoModel.fromJson)
@@ -512,11 +560,13 @@ class ProjectUpdateModel {
         'task_title': taskTitle,
         'author_detail': author?.toJson(),
         'author_name': authorName,
+        'edited_by_detail': editedBy?.toJson(),
         'update_type': updateType,
         'description': description,
         'location_note': locationNote,
         'happened_at': happenedAt,
         'created_at': createdAt,
+        'updated_at': updatedAt,
         'photos': photos.map((e) => e.toJson()).toList(),
         'comments': comments.map((e) => e.toJson()).toList(),
         'comments_count': commentsCount,
@@ -536,6 +586,8 @@ class AttendanceRecordModel {
     this.assignedProjectId,
     this.assignedProjectCode,
     this.assignedProjectTitle,
+    this.assignedProjectIds = const [],
+    this.assignedProjectsDetail = const [],
     this.assignedTaskNote = '',
     this.notes = '',
     this.isRecorded = false,
@@ -552,6 +604,8 @@ class AttendanceRecordModel {
   final int? assignedProjectId;
   final String? assignedProjectCode;
   final String? assignedProjectTitle;
+  final List<int> assignedProjectIds;
+  final List<Map<String, dynamic>> assignedProjectsDetail;
   final String assignedTaskNote;
   final String notes;
   final bool isRecorded;
@@ -565,6 +619,8 @@ class AttendanceRecordModel {
     bool clearAssignedProject = false,
     String? assignedProjectCode,
     String? assignedProjectTitle,
+    List<int>? assignedProjectIds,
+    List<Map<String, dynamic>>? assignedProjectsDetail,
     String? assignedTaskNote,
     String? notes,
     bool? isRecorded,
@@ -587,6 +643,12 @@ class AttendanceRecordModel {
       assignedProjectTitle: clearAssignedProject
           ? null
           : (assignedProjectTitle ?? this.assignedProjectTitle),
+      assignedProjectIds: clearAssignedProject
+          ? const []
+          : (assignedProjectIds ?? this.assignedProjectIds),
+      assignedProjectsDetail: clearAssignedProject
+          ? const []
+          : (assignedProjectsDetail ?? this.assignedProjectsDetail),
       assignedTaskNote: assignedTaskNote ?? this.assignedTaskNote,
       notes: notes ?? this.notes,
       isRecorded: isRecorded ?? this.isRecorded,
@@ -605,17 +667,35 @@ class AttendanceRecordModel {
             'username': 'tech',
             'display_name': 'Technician',
           };
+    final singleProjId = (json['assigned_project'] as num?)?.toInt();
+    final rawIds = (json['assigned_projects'] as List<dynamic>? ?? [])
+        .whereType<num>()
+        .map((n) => n.toInt())
+        .toList();
+    final resolvedIds = rawIds.isNotEmpty
+        ? rawIds
+        : (singleProjId != null ? [singleProjId] : <int>[]);
+    final rawDetail = (json['assigned_projects_detail'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    final rawStatus = (json['status'] ?? 'PRESENT').toString();
+    final normalizedStatus = (rawStatus == 'ABSENT' || rawStatus == 'LEAVE')
+        ? rawStatus
+        : (rawStatus == 'DAY_OFF' ? 'LEAVE' : 'PRESENT');
     return AttendanceRecordModel(
       id: (json['id'] as num?)?.toInt(),
       clientUuid: json['client_uuid']?.toString(),
       date: (json['date'] ?? '').toString(),
       technicianId: (json['technician'] as num?)?.toInt() ?? 0,
       technician: UserModel.fromJson(techMap),
-      status: (json['status'] ?? 'PRESENT').toString(),
+      status: normalizedStatus,
       checkInTime: json['check_in_time']?.toString(),
-      assignedProjectId: (json['assigned_project'] as num?)?.toInt(),
+      assignedProjectId:
+          resolvedIds.isNotEmpty ? resolvedIds.first : singleProjId,
       assignedProjectCode: json['assigned_project_code']?.toString(),
       assignedProjectTitle: json['assigned_project_title']?.toString(),
+      assignedProjectIds: resolvedIds,
+      assignedProjectsDetail: rawDetail,
       assignedTaskNote: (json['assigned_task_note'] ?? '').toString(),
       notes: (json['notes'] ?? '').toString(),
       isRecorded: json['is_recorded'] as bool? ?? (json['id'] != null),
@@ -634,6 +714,8 @@ class AttendanceRecordModel {
         'assigned_project': assignedProjectId,
         'assigned_project_code': assignedProjectCode,
         'assigned_project_title': assignedProjectTitle,
+        'assigned_projects': assignedProjectIds,
+        'assigned_projects_detail': assignedProjectsDetail,
         'assigned_task_note': assignedTaskNote,
         'notes': notes,
         'is_recorded': isRecorded,
@@ -782,6 +864,143 @@ class DailySummaryReportModel {
       updatesGroupsCount: updates.length,
       blockersCount: blockers.length,
       overdueCount: overdue.length,
+    );
+  }
+}
+
+class SideTaskPhotoModel {
+  const SideTaskPhotoModel({
+    required this.id,
+    required this.imageUrl,
+    required this.thumbnailUrl,
+    this.caption = '',
+  });
+
+  final int id;
+  final String imageUrl;
+  final String thumbnailUrl;
+  final String caption;
+
+  factory SideTaskPhotoModel.fromJson(Map<String, dynamic> json) {
+    return SideTaskPhotoModel(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      imageUrl: (json['image_url'] ?? '').toString(),
+      thumbnailUrl: (json['thumbnail_url'] ?? json['image_url'] ?? '').toString(),
+      caption: (json['caption'] ?? '').toString(),
+    );
+  }
+}
+
+class SideTaskUpdateModel {
+  const SideTaskUpdateModel({
+    required this.id,
+    required this.sideTaskId,
+    this.author,
+    required this.authorName,
+    this.editedByName,
+    required this.body,
+    this.photos = const [],
+    required this.createdAt,
+  });
+
+  final int id;
+  final int sideTaskId;
+  final UserModel? author;
+  final String authorName;
+  final String? editedByName;
+  final String body;
+  final List<SideTaskPhotoModel> photos;
+  final String createdAt;
+
+  factory SideTaskUpdateModel.fromJson(Map<String, dynamic> json) {
+    final authorDetail = json['author_detail'] is Map<String, dynamic>
+        ? UserModel.fromJson(json['author_detail'] as Map<String, dynamic>)
+        : null;
+    final editedDetail = json['edited_by_detail'] is Map<String, dynamic>
+        ? UserModel.fromJson(json['edited_by_detail'] as Map<String, dynamic>)
+        : null;
+    final photosRaw = json['photos'] as List<dynamic>? ?? [];
+    return SideTaskUpdateModel(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      sideTaskId: (json['side_task'] as num?)?.toInt() ?? 0,
+      author: authorDetail,
+      authorName: authorDetail?.displayName ?? '',
+      editedByName: editedDetail?.displayName,
+      body: (json['body'] ?? '').toString(),
+      photos: photosRaw
+          .whereType<Map<String, dynamic>>()
+          .map(SideTaskPhotoModel.fromJson)
+          .toList(),
+      createdAt: (json['created_at'] ?? '').toString(),
+    );
+  }
+}
+
+class SideTaskModel {
+  const SideTaskModel({
+    required this.id,
+    required this.code,
+    required this.title,
+    this.source = '',
+    this.description = '',
+    this.whatHappened = '',
+    required this.status,
+    required this.priority,
+    this.createdBy,
+    this.assignedTo = const [],
+    this.completedBy,
+    this.dueDate,
+    this.updates = const [],
+    this.updatesCount = 0,
+  });
+
+  final int id;
+  final String code;
+  final String title;
+  final String source;
+  final String description;
+  final String whatHappened;
+  final String status;
+  final String priority;
+  final UserModel? createdBy;
+  final List<UserModel> assignedTo;
+  final UserModel? completedBy;
+  final String? dueDate;
+  final List<SideTaskUpdateModel> updates;
+  final int updatesCount;
+
+  bool get isDone => status == 'DONE';
+
+  factory SideTaskModel.fromJson(Map<String, dynamic> json) {
+    final assignees = json['assigned_to_detail'] as List<dynamic>? ?? [];
+    final upds = json['updates'] as List<dynamic>? ?? [];
+    return SideTaskModel(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      code: (json['code'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      source: (json['source'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      whatHappened: (json['what_happened'] ?? '').toString(),
+      status: (json['status'] ?? 'TODO').toString(),
+      priority: (json['priority'] ?? 'MEDIUM').toString(),
+      createdBy: json['created_by_detail'] is Map<String, dynamic>
+          ? UserModel.fromJson(json['created_by_detail'] as Map<String, dynamic>)
+          : null,
+      assignedTo: assignees
+          .whereType<Map<String, dynamic>>()
+          .map(UserModel.fromJson)
+          .toList(),
+      completedBy: json['completed_by_detail'] is Map<String, dynamic>
+          ? UserModel.fromJson(
+              json['completed_by_detail'] as Map<String, dynamic>,
+            )
+          : null,
+      dueDate: json['due_date']?.toString(),
+      updates: upds
+          .whereType<Map<String, dynamic>>()
+          .map(SideTaskUpdateModel.fromJson)
+          .toList(),
+      updatesCount: (json['updates_count'] as num?)?.toInt() ?? upds.length,
     );
   }
 }

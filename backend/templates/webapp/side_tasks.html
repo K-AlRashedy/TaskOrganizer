@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% load webapp_tags %}
+
+{% block title %}{{ t.side_tasks_title }}{% endblock %}
+{% block topbar_breadcrumb %}
+  <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
+  <span>{{ t.nav_side_tasks }}</span>
+{% endblock %}
+
+{% block content %}
+<div x-data="{ newModalOpen: false }" class="space-y-6">
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">{{ t.side_tasks_title }}</h1>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ t.side_tasks_subtitle }}</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5">
+      <div class="inline-flex rounded-xl bg-slate-100 dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-1">
+        <a href="?status=all" class="h-7 px-3 rounded-lg text-xs font-semibold inline-flex items-center {% if status_filter == 'all' %}bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs{% else %}text-slate-500{% endif %}">{% if is_rtl %}الكل{% else %}All{% endif %}</a>
+        <a href="?status=open" class="h-7 px-3 rounded-lg text-xs font-semibold inline-flex items-center {% if status_filter == 'open' %}bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs{% else %}text-slate-500{% endif %}">{% if is_rtl %}المفتوحة{% else %}Open{% endif %}</a>
+        <a href="?status=done" class="h-7 px-3 rounded-lg text-xs font-semibold inline-flex items-center {% if status_filter == 'done' %}bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs{% else %}text-slate-500{% endif %}">{% if is_rtl %}المنجزة{% else %}Done{% endif %}</a>
+      </div>
+
+      <button
+        type="button"
+        @click="newModalOpen = true"
+        class="h-9 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm shadow-blue-600/20 transition"
+      >
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>{{ t.side_tasks_new }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Search Bar -->
+  <form method="get" class="flex items-center gap-2">
+    <input type="hidden" name="status" value="{{ status_filter }}">
+    <div class="relative flex-1 max-w-md">
+      <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2"></i>
+      <input
+        type="search"
+        name="q"
+        value="{{ q }}"
+        placeholder="{% if is_rtl %}بحث في المهام الجانبية أو مصدر التاسك...{% else %}Search side tasks or source...{% endif %}"
+        class="w-full h-10 ps-9 pe-3 text-xs rounded-xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 focus:outline-none focus:border-blue-600"
+      >
+    </div>
+    <button type="submit" class="h-10 px-4 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-semibold">{% if is_rtl %}بحث{% else %}Search{% endif %}</button>
+  </form>
+
+  <!-- Side Tasks Cards -->
+  {% if side_tasks %}
+  <div class="space-y-4">
+    {% for st in side_tasks %}
+    <div x-data="{ openFollowups: {% if st.updates.all %}true{% else %}false{% endif %}, editingTask: false }" class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-5 shadow-card space-y-4">
+      <!-- Top Row -->
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1 min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold tabular-nums">{{ st.code }}</span>
+            {% status_pill 'task_status' st.status %}
+            {% status_pill 'priority' st.priority %}
+            {% if st.due_date %}
+            <span class="text-[11px] text-slate-500 tabular-nums inline-flex items-center gap-1"><i data-lucide="calendar" class="w-3 h-3"></i>{{ st.due_date|date:"Y-m-d" }}</span>
+            {% endif %}
+          </div>
+          <h3 class="text-base font-extrabold {% if st.status == 'DONE' %}line-through text-slate-400{% else %}text-slate-900 dark:text-white{% endif %}">
+            {{ st.title }}
+          </h3>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 pt-0.5">
+            {% if st.source %}
+            <span class="inline-flex items-center gap-1">
+              <i data-lucide="megaphone" class="w-3.5 h-3.5 text-amber-500"></i>
+              <span>{{ t.side_task_source }}:</span>
+              <strong class="text-slate-800 dark:text-slate-200">{{ st.source }}</strong>
+            </span>
+            {% endif %}
+            {% if st.created_by %}
+            <span class="inline-flex items-center gap-1">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5 text-blue-500"></i>
+              <span>{{ t.side_task_creator }}:</span>
+              <strong class="text-slate-800 dark:text-slate-200">{{ st.created_by.display_name }}</strong>
+            </span>
+            {% endif %}
+            {% for u in st.assigned_to.all %}
+            <span class="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[11px] font-semibold">{{ t.assigned_to_label }}: {{ u.display_name }}</span>
+            {% endfor %}
+            {% if st.completed_by %}
+            <span class="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">✓ {{ t.completed_by }}: {{ st.completed_by.display_name }}</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="flex items-center gap-2 shrink-0">
+          <form method="post" action="{% url 'web-side-task-toggle' st.id %}">
+            {% csrf_token %}
+            <select name="status" onchange="this.form.submit()" class="h-8 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16]">
+              {% for sc, _ in statuses %}
+              <option value="{{ sc }}" {% if st.status == sc %}selected{% endif %}>{% enum_label 'task_status' sc %}</option>
+              {% endfor %}
+            </select>
+          </form>
+          {% if can_edit_updates or st.created_by_id == request.user.id %}
+          <button type="button" @click="editingTask = !editingTask" class="h-8 w-8 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 inline-flex items-center justify-center transition" title="{{ t.btn_edit }}">
+            <i data-lucide="pencil" class="w-4 h-4"></i>
+          </button>
+          {% endif %}
+          {% if is_admin_role %}
+          <form method="post" action="{% url 'web-side-task-delete' st.id %}" onsubmit="return confirm('{{ t.btn_delete }}?')">
+            {% csrf_token %}
+            <button type="submit" class="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 inline-flex items-center justify-center transition" title="{{ t.btn_delete }}">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Details & What Happened -->
+      <div x-show="!editingTask" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {% if st.description %}
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-100 dark:border-slate-800">
+          <div class="text-[11px] font-bold text-slate-500 mb-1">{% if is_rtl %}المطلوب / التفاصيل{% else %}Details{% endif %}</div>
+          <p class="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line">{{ st.description }}</p>
+        </div>
+        {% endif %}
+        {% if st.what_happened %}
+        <div class="p-3 rounded-xl bg-emerald-50/50 dark:bg-emerald-500/5 border border-emerald-200/50 dark:border-emerald-500/20">
+          <div class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mb-1">{{ t.side_task_what_happened }}</div>
+          <p class="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line">{{ st.what_happened }}</p>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Inline Edit Task Form -->
+      <form x-cloak x-show="editingTask" method="post" action="{% url 'web-side-task-edit' st.id %}" class="p-4 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 space-y-3">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">{% if is_rtl %}العنوان{% else %}Title{% endif %}</label>
+            <input type="text" name="title" value="{{ st.title }}" required class="w-full h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">{{ t.side_task_source }}</label>
+            <input type="text" name="source" value="{{ st.source }}" class="w-full h-9 px-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827]">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">{% if is_rtl %}التفاصيل{% else %}Description{% endif %}</label>
+            <textarea name="description" rows="2" class="w-full p-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827]">{{ st.description }}</textarea>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">{{ t.side_task_what_happened }}</label>
+            <textarea name="what_happened" rows="2" class="w-full p-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827]">{{ st.what_happened }}</textarea>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="editingTask = false" class="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold">{{ t.btn_cancel }}</button>
+          <button type="submit" class="h-8 px-4 rounded-lg bg-[#2563EB] text-white text-xs font-bold">{{ t.btn_save }}</button>
+        </div>
+      </form>
+
+      <!-- Follow-ups Timeline -->
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+        <button type="button" @click="openFollowups = !openFollowups" class="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-blue-600 inline-flex items-center gap-1.5">
+          <i data-lucide="message-square-text" class="w-3.5 h-3.5"></i>
+          <span>{{ t.side_task_followup }} ({{ st.updates.all|length }})</span>
+        </button>
+
+        <div x-show="openFollowups" class="space-y-3">
+          {% for upd in st.updates.all %}
+          <div x-data="{ editingUpd: false }" class="p-3 rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/70 dark:border-slate-800 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <div class="flex flex-wrap items-center gap-2">
+                <strong class="text-slate-900 dark:text-white">{{ upd.author.display_name }}</strong>
+                <span class="text-slate-400 tabular-nums">{{ upd.created_at|date:"Y-m-d H:i" }}</span>
+                {% if upd.edited_by %}
+                <span class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[10px]">{{ t.edited_by }}: {{ upd.edited_by.display_name }}</span>
+                {% endif %}
+              </div>
+              <div class="flex items-center gap-1">
+                {% if can_edit_updates %}
+                <button type="button" @click="editingUpd = !editingUpd" class="h-6 w-6 rounded text-slate-400 hover:text-blue-600 inline-flex items-center justify-center"><i data-lucide="pencil" class="w-3 h-3"></i></button>
+                {% endif %}
+                {% if is_admin_role %}
+                <form method="post" action="{% url 'web-side-task-update-delete' upd.id %}" onsubmit="return confirm('{{ t.btn_delete }}?')" class="inline">
+                  {% csrf_token %}
+                  <button type="submit" class="h-6 w-6 rounded text-slate-400 hover:text-rose-600 inline-flex items-center justify-center"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                </form>
+                {% endif %}
+              </div>
+            </div>
+            <p x-show="!editingUpd" class="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line">{{ upd.body }}</p>
+            {% if can_edit_updates %}
+            <form x-cloak x-show="editingUpd" method="post" action="{% url 'web-side-task-update-edit' upd.id %}" class="space-y-2">
+              {% csrf_token %}
+              <textarea name="body" rows="2" required class="w-full p-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827]">{{ upd.body }}</textarea>
+              <div class="flex justify-end gap-1.5">
+                <button type="button" @click="editingUpd = false" class="h-7 px-2.5 rounded border border-slate-200 dark:border-slate-700 text-[11px]">{{ t.btn_cancel }}</button>
+                <button type="submit" class="h-7 px-3 rounded bg-[#2563EB] text-white text-[11px] font-bold">{{ t.btn_save }}</button>
+              </div>
+            </form>
+            {% endif %}
+            {% if upd.photos.all %}
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
+              {% for ph in upd.photos.all %}
+              <button type="button" @click="$dispatch('open-lightbox', { url: '{{ ph.image.url }}', caption: '' })" class="aspect-square rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
+                <img src="{% if ph.thumbnail %}{{ ph.thumbnail.url }}{% else %}{{ ph.image.url }}{% endif %}" class="h-full w-full object-cover">
+              </button>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
+
+          <!-- Add Follow-up Form (with multi-photo support) -->
+          <form method="post" action="{% url 'web-side-task-followup-create' st.id %}" enctype="multipart/form-data" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            {% csrf_token %}
+            <input type="text" name="body" required placeholder="{{ t.side_task_followup_placeholder }}" class="flex-1 h-9 px-3 text-xs rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-600">
+            <label class="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
+              <i data-lucide="image-plus" class="w-3.5 h-3.5 text-blue-600"></i>
+              <span>{{ t.update_photos }}</span>
+              <input type="file" name="photos" multiple accept="image/*" class="hidden">
+            </label>
+            <button type="submit" class="h-9 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold shrink-0">{{ t.side_task_add_followup }}</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-14 text-center shadow-card">
+    <span class="mx-auto h-12 w-12 rounded-2xl bg-amber-50 dark:bg-amber-500/15 text-amber-500 inline-flex items-center justify-center mb-3">
+      <i data-lucide="zap" class="w-6 h-6"></i>
+    </span>
+    <p class="text-sm font-bold text-slate-900 dark:text-white">{{ t.side_tasks_empty }}</p>
+  </div>
+  {% endif %}
+
+  <!-- New Side Task Modal -->
+  <div x-cloak x-show="newModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+    <div @click.outside="newModalOpen = false" class="w-full max-w-lg rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-elevated overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-extrabold text-slate-900 dark:text-white">{{ t.side_tasks_new }}</h2>
+        <button type="button" @click="newModalOpen = false" class="h-8 w-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form method="post" action="{% url 'web-side-tasks' %}" class="p-6 space-y-4">
+        {% csrf_token %}
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">{% if is_rtl %}عنوان المهمة الجانبية{% else %}Task Title{% endif %} *</label>
+          <input type="text" name="title" required class="w-full h-10 px-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16]">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">{{ t.side_task_source }}</label>
+          <input type="text" name="source" placeholder="{{ t.side_task_source_placeholder }}" class="w-full h-10 px-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16]">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">{% if is_rtl %}الأولوية{% else %}Priority{% endif %}</label>
+            <select name="priority" class="w-full h-10 px-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16]">
+              {% for pc, _ in priorities %}
+              <option value="{{ pc }}" {% if pc == 'MEDIUM' %}selected{% endif %}>{% enum_label 'priority' pc %}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">{% if is_rtl %}تاريخ الاستحقاق{% else %}Due Date{% endif %}</label>
+            <input type="date" name="due_date" class="w-full h-10 px-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16]">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">{{ t.assigned_to_label }}</label>
+          <select name="assigned_to" multiple class="w-full min-h-20 p-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16]">
+            {% for u in team_users %}
+            <option value="{{ u.id }}">{{ u.display_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">{% if is_rtl %}التفاصيل / المطلوب{% else %}Description{% endif %}</label>
+          <textarea name="description" rows="2" class="w-full p-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16]"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">{{ t.side_task_what_happened }}</label>
+          <textarea name="what_happened" rows="2" class="w-full p-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16]"></textarea>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" @click="newModalOpen = false" class="h-9 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">{{ t.btn_cancel }}</button>
+          <button type="submit" class="h-9 px-5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold">{{ t.btn_save }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

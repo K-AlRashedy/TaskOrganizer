@@ -421,76 +421,96 @@ class _TechnicianRosterCard extends StatelessWidget {
   Future<void> _pickProjectSheet(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final selectedIds = Set<int>.from(record.assignedProjectIds);
 
-    final chosen = await showModalBottomSheet<int?>(
+    final confirmed = await showModalBottomSheet<Set<int>>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.55,
-        minChildSize: 0.35,
-        maxChildSize: 0.85,
-        builder: (ctx, scrollCtrl) => Column(
-          children: [
-            const SizedBox(height: 12),
-            const SheetHandle(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-              child: Row(
-                children: [
-                  Text(
-                    l10n.assignedProjectLabel,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: AppColors.border(isDark)),
-            Expanded(
-              child: ListView(
-                controller: scrollCtrl,
-                padding: const EdgeInsets.all(14),
-                children: [
-                  _ProjectPickRow(
-                    title: l10n.unassignedProject,
-                    selected: record.assignedProjectId == null,
-                    onTap: () => Navigator.of(ctx).pop(-1),
-                  ),
-                  const SizedBox(height: 8),
-                  ...projects.map(
-                    (p) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _ProjectPickRow(
-                        code: p.code,
-                        title: p.title,
-                        subtitle: p.location,
-                        selected: record.assignedProjectId == p.id,
-                        onTap: () => Navigator.of(ctx).pop(p.id),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.62,
+          minChildSize: 0.4,
+          maxChildSize: 0.88,
+          builder: (ctx, scrollCtrl) => Column(
+            children: [
+              const SizedBox(height: 12),
+              const SheetHandle(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.assignedProjectLabel,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                    if (selectedIds.isNotEmpty)
+                      TextButton(
+                        onPressed: () => setSheetState(selectedIds.clear),
+                        child: Text(l10n.unassignedProject),
+                      ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop(selectedIds),
+                      child: Text(l10n.save),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              Divider(height: 1, color: AppColors.border(isDark)),
+              Expanded(
+                child: ListView(
+                  controller: scrollCtrl,
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    ...projects.map(
+                      (p) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _ProjectPickRow(
+                          code: p.code,
+                          title: p.title,
+                          subtitle: p.location,
+                          selected: selectedIds.contains(p.id),
+                          onTap: () => setSheetState(() {
+                            if (selectedIds.contains(p.id)) {
+                              selectedIds.remove(p.id);
+                            } else {
+                              selectedIds.add(p.id);
+                            }
+                          }),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
 
-    if (chosen == null) return;
-    if (chosen == -1) {
+    if (confirmed == null) return;
+    if (confirmed.isEmpty) {
       onChanged(record.copyWith(clearAssignedProject: true));
     } else {
-      final proj = projects.where((p) => p.id == chosen).firstOrNull;
+      final chosenList =
+          projects.where((p) => confirmed.contains(p.id)).toList();
+      final first = chosenList.isNotEmpty ? chosenList.first : null;
       onChanged(
         record.copyWith(
-          assignedProjectId: chosen,
-          assignedProjectCode: proj?.code,
-          assignedProjectTitle: proj?.title,
+          assignedProjectId: first?.id,
+          assignedProjectCode: first?.code,
+          assignedProjectTitle: first?.title,
+          assignedProjectIds: chosenList.map((p) => p.id).toList(),
+          assignedProjectsDetail: chosenList
+              .map((p) => {'id': p.id, 'code': p.code, 'title': p.title})
+              .toList(),
         ),
       );
     }
@@ -502,10 +522,25 @@ class _TechnicianRosterCard extends StatelessWidget {
     final statusColor = AppColors.forAttendanceStatus(record.status);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = AppColors.textSecondary(isDark);
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
 
-    final assignedLabel = record.assignedProjectId != null
-        ? '[${record.assignedProjectCode ?? ''}] ${record.assignedProjectTitle ?? ''}'
-        : l10n.unassignedProject;
+    String assignedLabel;
+    if (record.assignedProjectsDetail.isNotEmpty) {
+      assignedLabel = record.assignedProjectsDetail
+          .map((p) => '[${p['code'] ?? ''}] ${p['title'] ?? ''}')
+          .join(' • ');
+    } else if (record.assignedProjectIds.isNotEmpty) {
+      final matched =
+          projects.where((p) => record.assignedProjectIds.contains(p.id));
+      assignedLabel = matched.isNotEmpty
+          ? matched.map((p) => '[${p.code}] ${p.title}').join(' • ')
+          : '[${record.assignedProjectCode ?? ''}] ${record.assignedProjectTitle ?? ''}';
+    } else if (record.assignedProjectId != null) {
+      assignedLabel =
+          '[${record.assignedProjectCode ?? ''}] ${record.assignedProjectTitle ?? ''}';
+    } else {
+      assignedLabel = l10n.unassignedProject;
+    }
 
     return AppCard(
       startAccentColor: statusColor,
@@ -538,6 +573,17 @@ class _TechnicianRosterCard extends StatelessWidget {
                         record.technician.jobTitle,
                         style: TextStyle(fontSize: 12.5, color: muted),
                       ),
+                    if (record.technician.isSupervisor)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: StatusPill(
+                          compact: true,
+                          label: isAr
+                              ? 'كل المشاريع (متابعة عامة)'
+                              : 'All Projects (Supervisor)',
+                          color: AppColors.primaryBlue,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -553,7 +599,7 @@ class _TechnicianRosterCard extends StatelessWidget {
           ),
           const SizedBox(height: 13),
 
-          // Symmetrical 3x2 Colored Segmented Status Grid (zero uneven wrap)
+          // Clean 3-Option Segmented Status Row (حاضر / غائب / أجازة)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(5),
@@ -562,93 +608,79 @@ class _TechnicianRosterCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(13),
               border: Border.all(color: AppColors.border(isDark)),
             ),
-            child: Column(
+            child: Row(
               children: [
-                for (var rowIdx = 0; rowIdx < 2; rowIdx++) ...[
-                  if (rowIdx > 0) const SizedBox(height: 5),
-                  Row(
-                    children: [
-                      for (var colIdx = 0; colIdx < 3; colIdx++) ...[
-                        if (colIdx > 0) const SizedBox(width: 5),
-                        Expanded(
-                          child: Builder(
-                            builder: (context) {
-                              final st = AppConstants
-                                  .attendanceStatuses[rowIdx * 3 + colIdx];
-                              final selected = record.status == st;
-                              final col = AppColors.forAttendanceStatus(st);
-                              return Material(
-                                color: selected ? col : Colors.transparent,
-                                borderRadius: BorderRadius.circular(9),
-                                clipBehavior: Clip.antiAlias,
-                                child: InkWell(
-                                  onTap: canEdit
-                                      ? () {
-                                          final nowTime = DateFormat('HH:mm:ss')
-                                              .format(DateTime.now());
-                                          final absentish = st == 'ABSENT' ||
-                                              st == 'LEAVE' ||
-                                              st == 'DAY_OFF';
-                                          onChanged(
-                                            record.copyWith(
-                                              status: st,
-                                              checkInTime: absentish
-                                                  ? null
-                                                  : (record.checkInTime ??
-                                                      nowTime),
-                                              clearCheckInTime: absentish,
-                                            ),
-                                          );
-                                        }
-                                      : null,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 8,
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Container(
-                                          width: 6,
-                                          height: 6,
-                                          decoration: BoxDecoration(
-                                            color:
-                                                selected ? Colors.white : col,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Flexible(
-                                          child: Text(
-                                            L10nLabels.attendanceStatus(
-                                              l10n,
-                                              st,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: selected
-                                                  ? Colors.white
-                                                  : AppColors.textSecondary(
-                                                      isDark,
-                                                    ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                for (var idx = 0;
+                    idx < AppConstants.attendanceStatuses.length;
+                    idx++) ...[
+                  if (idx > 0) const SizedBox(width: 5),
+                  Expanded(
+                    child: Builder(
+                      builder: (context) {
+                        final st = AppConstants.attendanceStatuses[idx];
+                        final selected = record.status == st;
+                        final col = AppColors.forAttendanceStatus(st);
+                        return Material(
+                          color: selected ? col : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: canEdit
+                                ? () {
+                                    final nowTime = DateFormat('HH:mm:ss')
+                                        .format(DateTime.now());
+                                    final absentish =
+                                        st == 'ABSENT' || st == 'LEAVE';
+                                    onChanged(
+                                      record.copyWith(
+                                        status: st,
+                                        checkInTime: absentish
+                                            ? null
+                                            : (record.checkInTime ?? nowTime),
+                                        clearCheckInTime: absentish,
+                                        clearAssignedProject: absentish,
+                                      ),
+                                    );
+                                  }
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 9,
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: selected ? Colors.white : col,
+                                      shape: BoxShape.circle,
                                     ),
                                   ),
-                                ),
-                              );
-                            },
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      L10nLabels.attendanceStatus(l10n, st),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: selected
+                                            ? Colors.white
+                                            : AppColors.textSecondary(isDark),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ],
+                        );
+                      },
+                    ),
                   ),
                 ],
               ],

@@ -585,6 +585,113 @@ class ProjectsRepository {
     return false;
   }
 
+  Future<void> editProjectUpdate(int updateId, String description) async {
+    await _api.dio.patch(
+      '/updates/$updateId/',
+      data: {'description': description.trim()},
+    );
+  }
+
+  Future<void> deleteProjectUpdate(int updateId) async {
+    await _api.dio.delete('/updates/$updateId/');
+  }
+
+  Future<List<TaskModel>> fetchMyTasks({int? assigneeId}) async {
+    final query = assigneeId != null
+        ? <String, dynamic>{'assignee': assigneeId}
+        : <String, dynamic>{'mine': 1};
+    final resp = await _api.dio.get('/tasks/', queryParameters: query);
+    return _extractList(resp.data).map(TaskModel.fromJson).toList();
+  }
+
+  Future<List<SideTaskModel>> fetchSideTasks({
+    String? status,
+    bool mine = false,
+  }) async {
+    final query = <String, dynamic>{};
+    if (status != null && status.isNotEmpty) query['status'] = status;
+    if (mine) query['mine'] = 1;
+    final resp = await _api.dio.get('/side-tasks/', queryParameters: query);
+    return _extractList(resp.data).map(SideTaskModel.fromJson).toList();
+  }
+
+  Future<SideTaskModel> createSideTask({
+    required String title,
+    String source = '',
+    String description = '',
+    String whatHappened = '',
+    String priority = 'MEDIUM',
+    List<int> assignedToIds = const [],
+  }) async {
+    final resp = await _api.dio.post<Map<String, dynamic>>(
+      '/side-tasks/',
+      data: {
+        'title': title.trim(),
+        'source': source.trim(),
+        'description': description.trim(),
+        'what_happened': whatHappened.trim(),
+        'priority': priority,
+        if (assignedToIds.isNotEmpty) 'assigned_to': assignedToIds,
+      },
+    );
+    return SideTaskModel.fromJson(resp.data!);
+  }
+
+  Future<SideTaskModel> updateSideTask(
+    int id,
+    Map<String, dynamic> data,
+  ) async {
+    final resp = await _api.dio.patch<Map<String, dynamic>>(
+      '/side-tasks/$id/',
+      data: data,
+    );
+    return SideTaskModel.fromJson(resp.data!);
+  }
+
+  Future<void> deleteSideTask(int id) async {
+    await _api.dio.delete('/side-tasks/$id/');
+  }
+
+  Future<SideTaskUpdateModel> addSideTaskFollowup({
+    required int sideTaskId,
+    required String body,
+    List<String> photoPaths = const [],
+  }) async {
+    if (photoPaths.isEmpty) {
+      final resp = await _api.dio.post<Map<String, dynamic>>(
+        '/side-tasks/$sideTaskId/updates/',
+        data: {'body': body.trim()},
+      );
+      return SideTaskUpdateModel.fromJson(resp.data!);
+    }
+    final files = <MultipartFile>[];
+    for (final path in photoPaths) {
+      files.add(
+        await MultipartFile.fromFile(path, filename: p.basename(path)),
+      );
+    }
+    final formData = FormData.fromMap({
+      'body': body.trim(),
+      'photos': files,
+    });
+    final resp = await _api.dio.post<Map<String, dynamic>>(
+      '/side-tasks/$sideTaskId/updates/',
+      data: formData,
+    );
+    return SideTaskUpdateModel.fromJson(resp.data!);
+  }
+
+  Future<void> editSideTaskUpdate(int updateId, String body) async {
+    await _api.dio.patch(
+      '/side-task-updates/$updateId/',
+      data: {'body': body.trim()},
+    );
+  }
+
+  Future<void> deleteSideTaskUpdate(int updateId) async {
+    await _api.dio.delete('/side-task-updates/$updateId/');
+  }
+
   List<Map<String, dynamic>> _extractList(dynamic data) {
     if (data is List) {
       return data.whereType<Map<String, dynamic>>().toList();
@@ -618,4 +725,15 @@ final projectsListProvider = FutureProvider<List<ProjectModel>>((ref) async {
 final projectDetailProvider =
     FutureProvider.family<ProjectDetailBundle, int>((ref, projectId) async {
   return ref.read(projectsRepositoryProvider).fetchProjectDetail(projectId);
+});
+
+final myTasksProvider =
+    FutureProvider.family<List<TaskModel>, int?>((ref, assigneeId) async {
+  return ref
+      .read(projectsRepositoryProvider)
+      .fetchMyTasks(assigneeId: assigneeId);
+});
+
+final sideTasksProvider = FutureProvider<List<SideTaskModel>>((ref) async {
+  return ref.read(projectsRepositoryProvider).fetchSideTasks();
 });

@@ -79,7 +79,9 @@ def build_daily_summary(target_date: datetime.date, lang: str = "ar") -> dict:
         for rec in DailyAttendance.objects.filter(
             date=target_date,
             technician__in=members,
-        ).select_related("technician", "assigned_project")
+        )
+        .select_related("technician", "assigned_project")
+        .prefetch_related("assigned_projects")
     }
 
     att_counts = {choice: 0 for choice, _ in DailyAttendance.Status.choices}
@@ -87,7 +89,12 @@ def build_daily_summary(target_date: datetime.date, lang: str = "ar") -> dict:
     for member in members:
         rec = att_map.get(member.pk)
         if rec:
-            att_counts[rec.status] += 1
+            if rec.status in att_counts:
+                att_counts[rec.status] += 1
+            projs = list(rec.assigned_projects.all())
+            if not projs and rec.assigned_project:
+                projs = [rec.assigned_project]
+            projs_label = " ، ".join(f"[{p.code}] {p.title}" for p in projs) if projs else ""
             attendance_rows.append(
                 {
                     "technician_id": member.pk,
@@ -95,19 +102,16 @@ def build_daily_summary(target_date: datetime.date, lang: str = "ar") -> dict:
                     "job_title": member.job_title,
                     "status": rec.status,
                     "status_label": (
-                        STATUS_LABELS_AR[rec.status]
+                        STATUS_LABELS_AR.get(rec.status, rec.status)
                         if lang == "ar"
-                        else STATUS_LABELS_EN[rec.status]
+                        else STATUS_LABELS_EN.get(rec.status, rec.status)
                     ),
                     "check_in_time": rec.check_in_time.strftime("%H:%M")
                     if rec.check_in_time
                     else "",
-                    "assigned_project_code": rec.assigned_project.code
-                    if rec.assigned_project
-                    else "",
-                    "assigned_project_title": rec.assigned_project.title
-                    if rec.assigned_project
-                    else "",
+                    "assigned_project_code": projs[0].code if projs else "",
+                    "assigned_project_title": projs[0].title if projs else "",
+                    "assigned_projects_label": projs_label,
                     "assigned_task_note": rec.assigned_task_note,
                     "is_recorded": True,
                 }
@@ -131,13 +135,13 @@ def build_daily_summary(target_date: datetime.date, lang: str = "ar") -> dict:
     attendance_summary = {
         "total_members": len(members),
         "recorded_count": len(att_map),
-        "on_duty": att_counts["PRESENT"] + att_counts["LATE"] + att_counts["ERRAND"],
-        "present": att_counts["PRESENT"],
-        "late": att_counts["LATE"],
-        "absent": att_counts["ABSENT"],
-        "leave": att_counts["LEAVE"],
-        "errand": att_counts["ERRAND"],
-        "day_off": att_counts["DAY_OFF"],
+        "on_duty": att_counts.get("PRESENT", 0),
+        "present": att_counts.get("PRESENT", 0),
+        "late": 0,
+        "absent": att_counts.get("ABSENT", 0),
+        "leave": att_counts.get("LEAVE", 0),
+        "errand": 0,
+        "day_off": 0,
         "records": attendance_rows,
     }
 

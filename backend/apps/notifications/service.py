@@ -83,8 +83,8 @@ def _visible_notifications_for_user(user, state: UserNotificationState):
     and user's global + per-room mute preferences.
     """
     qs = SystemNotification.objects.filter(Q(recipient__isnull=True) | Q(recipient=user))
-    # Never buzz the sender on their own chat message
-    qs = qs.exclude(event_type__in=CHAT_EVENT_TYPES, actor=user)
+    # Never buzz the actor on their own actions (chat, updates, tasks, etc.)
+    qs = qs.exclude(actor=user)
 
     if state.mute_system_alerts:
         qs = qs.filter(event_type__in=CHAT_EVENT_TYPES)

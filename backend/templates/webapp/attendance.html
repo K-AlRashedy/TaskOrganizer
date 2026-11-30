@@ -14,12 +14,19 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
       <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">{{ t.att_title }}</h1>
-      <div class="mt-1.5 flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+      <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
         <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold ring-1 ring-inset ring-emerald-500/20">
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-          {{ present_total }} / {{ roster_rows|length }}
+          {% enum_label 'attendance' 'PRESENT' %}: {{ present_total }}
         </span>
-        <span>{{ t.kpi_presence_sub }}</span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 font-bold ring-1 ring-inset ring-rose-500/20">
+          <span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>
+          {% enum_label 'attendance' 'ABSENT' %}: {{ absent_total }}
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold ring-1 ring-inset ring-slate-500/20">
+          <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
+          {% enum_label 'attendance' 'LEAVE' %}: {{ leave_total }}
+        </span>
       </div>
     </div>
 
@@ -90,7 +97,19 @@
 
       <div class="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-card divide-y divide-slate-100 dark:divide-slate-800/80">
         {% for row in roster_rows %}
-        <div x-data="{ st: '{{ row.status }}' }" class="p-4 sm:p-5 grid grid-cols-1 xl:grid-cols-12 gap-4 items-center hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors">
+        <div
+          x-data="{
+            st: '{{ row.status }}',
+            selectedProjects: [{% for pid in row.assigned_project_ids %}{{ pid }}{% if not forloop.last %},{% endif %}{% endfor %}],
+            pickerOpen: false,
+            toggleProject(id) {
+              const i = this.selectedProjects.indexOf(id);
+              if (i >= 0) this.selectedProjects.splice(i, 1);
+              else this.selectedProjects.push(id);
+            }
+          }"
+          class="p-4 sm:p-5 grid grid-cols-1 xl:grid-cols-12 gap-4 items-center hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors"
+        >
           <!-- Technician Avatar & Identity -->
           <div class="xl:col-span-3 flex items-center gap-3 min-w-0">
             <span class="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 text-xs font-bold inline-flex items-center justify-center shrink-0">
@@ -102,8 +121,8 @@
             </div>
           </div>
 
-          <!-- Modern Segmented Status Pills -->
-          <div class="xl:col-span-5">
+          <!-- 3-Status Segmented Pills (حاضر / غائب / أجازة) -->
+          <div class="xl:col-span-3">
             <input type="hidden" name="status_{{ row.member.id }}" :value="st">
             <div class="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100/80 dark:bg-[#090D16] border border-slate-200/70 dark:border-slate-800">
               {% for code, _ in attendance_choices %}
@@ -111,13 +130,13 @@
                 type="button"
                 {% if can_manage_attendance %}@click="st = '{{ code }}'"{% else %}disabled{% endif %}
                 :class="st === '{{ code }}'
-                  ? ({% if code == 'PRESENT' %}'bg-emerald-600 text-white shadow-xs'{% elif code == 'LATE' %}'bg-amber-500 text-white shadow-xs'{% elif code == 'ABSENT' %}'bg-rose-600 text-white shadow-xs'{% elif code == 'ERRAND' %}'bg-[#2563EB] text-white shadow-xs'{% else %}'bg-slate-800 dark:bg-slate-600 text-white shadow-xs'{% endif %})
+                  ? ({% if code == 'PRESENT' %}'bg-emerald-600 text-white shadow-xs'{% elif code == 'ABSENT' %}'bg-rose-600 text-white shadow-xs'{% else %}'bg-slate-700 dark:bg-slate-600 text-white shadow-xs'{% endif %})
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800'"
-                class="h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all"
+                class="h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all"
               >
                 <span
                   class="h-1.5 w-1.5 rounded-full"
-                  :class="st === '{{ code }}' ? 'bg-white' : '{% if code == 'PRESENT' %}bg-emerald-500{% elif code == 'LATE' %}bg-amber-500{% elif code == 'ABSENT' %}bg-rose-500{% elif code == 'ERRAND' %}bg-blue-500{% else %}bg-slate-400{% endif %}'"
+                  :class="st === '{{ code }}' ? 'bg-white' : '{% if code == 'PRESENT' %}bg-emerald-500{% elif code == 'ABSENT' %}bg-rose-500{% else %}bg-slate-400{% endif %}'"
                 ></span>
                 {% enum_label 'attendance' code %}
               </button>
@@ -125,26 +144,83 @@
             </div>
           </div>
 
-          <!-- Assigned Project + Shift Note -->
-          <div class="xl:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <select
-              name="project_{{ row.member.id }}"
-              {% if not can_manage_attendance %}disabled{% endif %}
-              class="h-9 px-3 text-xs rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:border-[#2563EB] transition"
-            >
-              <option value="">{{ t.att_unassigned }}</option>
-              {% for op in open_projects %}
-              <option value="{{ op.id }}" {% if row.assigned_project_id == op.id %}selected{% endif %}>[{{ op.code }}] {{ op.title }}</option>
-              {% endfor %}
-            </select>
-            <input
-              type="text"
-              name="note_{{ row.member.id }}"
-              value="{{ row.note }}"
-              {% if not can_manage_attendance %}disabled{% endif %}
-              placeholder="{{ t.att_task_placeholder }}"
-              class="h-9 px-3 text-xs rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:border-[#2563EB] transition"
-            >
+          <!-- Multi-Project Assignment + Shift Note -->
+          <div class="xl:col-span-6 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
+            <div class="sm:col-span-7 space-y-1.5">
+              {% if row.is_supervisor %}
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
+                <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                <span>{{ t.all_projects_supervisor }}</span>
+              </div>
+              {% endif %}
+
+              {% if can_manage_attendance %}
+              <template x-for="pid in selectedProjects" :key="pid">
+                <input type="hidden" name="projects_{{ row.member.id }}" :value="pid">
+              </template>
+              <div class="relative" x-show="st === 'PRESENT'">
+                <button
+                  type="button"
+                  @click="pickerOpen = !pickerOpen"
+                  class="w-full min-h-9 px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 hover:border-blue-500 flex flex-wrap items-center gap-1.5 text-start transition"
+                >
+                  <span x-show="selectedProjects.length === 0" class="text-slate-400">{{ t.att_unassigned }}</span>
+                  {% for op in open_projects %}
+                  <span
+                    x-cloak
+                    x-show="selectedProjects.includes({{ op.id }})"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[11px] font-semibold"
+                  >
+                    [{{ op.code }}] {{ op.title|truncatechars:22 }}
+                  </span>
+                  {% endfor %}
+                </button>
+                <div
+                  x-cloak
+                  x-show="pickerOpen"
+                  @click.outside="pickerOpen = false"
+                  class="absolute z-30 mt-1.5 w-full max-h-56 overflow-y-auto rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 shadow-elevated p-1.5 space-y-0.5"
+                >
+                  {% for op in open_projects %}
+                  <button
+                    type="button"
+                    @click="toggleProject({{ op.id }})"
+                    :class="selectedProjects.includes({{ op.id }}) ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 text-start transition"
+                  >
+                    <span class="truncate">[{{ op.code }}] {{ op.title }}</span>
+                    <span x-show="selectedProjects.includes({{ op.id }})" class="text-blue-600 dark:text-blue-400 font-bold">✓</span>
+                  </button>
+                  {% empty %}
+                  <div class="px-2.5 py-2 text-xs text-slate-400">{{ t.no_data }}</div>
+                  {% endfor %}
+                </div>
+              </div>
+              {% else %}
+              <div class="flex flex-wrap gap-1.5">
+                {% for ap in row.assigned_projects %}
+                <a href="{% url 'web-project-detail' ap.id %}" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-xs font-semibold hover:underline">
+                  [{{ ap.code }}] {{ ap.title }}
+                </a>
+                {% empty %}
+                {% if not row.is_supervisor %}
+                <span class="text-xs text-slate-400">{{ t.att_unassigned }}</span>
+                {% endif %}
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+
+            <div class="sm:col-span-5">
+              <input
+                type="text"
+                name="note_{{ row.member.id }}"
+                value="{{ row.note }}"
+                {% if not can_manage_attendance %}disabled{% endif %}
+                placeholder="{{ t.att_task_placeholder }}"
+                class="w-full h-9 px-3 text-xs rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200/80 dark:border-slate-800 focus:outline-none focus:bg-white dark:focus:bg-[#111827] focus:border-[#2563EB] transition"
+              >
+            </div>
           </div>
         </div>
         {% empty %}
@@ -190,10 +266,8 @@
             <tr>
               <th class="py-3.5 px-4 text-start">{{ t.att_technician }}</th>
               <th class="py-3.5 px-3 text-center">{{ t.att_monthly_present }}</th>
-              <th class="py-3.5 px-3 text-center">{{ t.att_monthly_late }}</th>
               <th class="py-3.5 px-3 text-center">{{ t.att_monthly_absent }}</th>
               <th class="py-3.5 px-3 text-center">{{ t.att_monthly_leave }}</th>
-              <th class="py-3.5 px-3 text-center">{{ t.att_monthly_errand }}</th>
               <th class="py-3.5 px-3 text-center">{{ t.att_monthly_projects }}</th>
               <th class="py-3.5 px-3 text-center">{{ t.att_monthly_updates }}</th>
               <th class="py-3.5 px-4 text-start w-44">{{ t.col_progress }}</th>
@@ -204,10 +278,8 @@
             <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
               <td class="py-3.5 px-4 font-semibold text-slate-900 dark:text-white">{{ mr.member.display_name }}</td>
               <td class="py-3.5 px-3 text-center font-bold text-emerald-600 dark:text-emerald-400">{{ mr.present }}</td>
-              <td class="py-3.5 px-3 text-center font-semibold text-amber-600 dark:text-amber-400">{{ mr.late }}</td>
               <td class="py-3.5 px-3 text-center font-semibold text-rose-600 dark:text-rose-400">{{ mr.absent }}</td>
               <td class="py-3.5 px-3 text-center text-slate-500">{{ mr.leave }}</td>
-              <td class="py-3.5 px-3 text-center font-semibold text-blue-600 dark:text-blue-400">{{ mr.errand }}</td>
               <td class="py-3.5 px-3 text-center font-bold text-slate-800 dark:text-slate-200">{{ mr.projects_count }}</td>
               <td class="py-3.5 px-3 text-center text-slate-600 dark:text-slate-300">{{ mr.updates_count }}</td>
               <td class="py-3.5 px-4">

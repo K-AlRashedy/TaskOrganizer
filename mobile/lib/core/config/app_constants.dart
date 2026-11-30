@@ -77,10 +77,7 @@ class AppConstants {
 
   static const List<String> attendanceStatuses = [
     'PRESENT',
-    'LATE',
     'ABSENT',
     'LEAVE',
-    'ERRAND',
-    'DAY_OFF',
   ];
 }

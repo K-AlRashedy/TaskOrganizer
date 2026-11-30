@@ -40,6 +40,7 @@ def webapp_context(request) -> dict:
     can_manage_projects = False
     can_manage_attendance = False
     can_log_updates = False
+    can_edit_updates = False
     can_access_reports = False
     can_view_team = False
     is_admin_role = False
@@ -49,7 +50,13 @@ def webapp_context(request) -> dict:
         can_manage_projects = bool(user.is_admin_role or user.is_engineer_role)
         can_manage_attendance = bool(user.is_admin_role or user.is_engineer_role)
         can_log_updates = bool(
-            user.is_admin_role or user.is_engineer_role or user.is_technician_role
+            user.is_admin_role
+            or user.is_engineer_role
+            or user.is_manager_role
+            or user.is_technician_role
+        )
+        can_edit_updates = bool(
+            user.is_admin_role or user.is_engineer_role or user.is_manager_role
         )
         can_access_reports = bool(
             user.is_admin_role or user.is_engineer_role or user.is_manager_role
@@ -104,6 +111,7 @@ def webapp_context(request) -> dict:
         "can_manage_projects": can_manage_projects,
         "can_manage_attendance": can_manage_attendance,
         "can_log_updates": can_log_updates,
+        "can_edit_updates": can_edit_updates,
         "can_access_reports": can_access_reports,
         "can_view_team": can_view_team,
         "initial_toasts_json": json.dumps(toast_messages),

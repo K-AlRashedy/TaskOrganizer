@@ -335,12 +335,25 @@ class IndustrialBackendAPITestSuite(APITestCase):
         self.assertEqual(p_dup.status_code, status.HTTP_200_OK)
         self.assertEqual(UpdatePhoto.objects.filter(update_id=upd_id).count(), 1)
 
-        # Manager CAN post comments with @mention (and cannot create updates)
+        # Manager CAN edit update text and post comments, but CANNOT delete updates
         self._auth_as(self.manager)
+        edit_resp = self.client.patch(
+            f"/api/v1/updates/{upd_id}/",
+            {"description": "Updated by manager after inspection"},
+            format="json",
+        )
+        self.assertEqual(edit_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(
-            self.client.post("/api/v1/updates/", payload, format="json").status_code,
+            self.client.delete(f"/api/v1/updates/{upd_id}/").status_code,
             status.HTTP_403_FORBIDDEN,
         )
+        # Engineer also CANNOT delete updates (Super Admin only)
+        self._auth_as(self.engineer)
+        self.assertEqual(
+            self.client.delete(f"/api/v1/updates/{upd_id}/").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self._auth_as(self.manager)
         c_uuid = str(uuid.uuid4())
         c_resp = self.client.post(
             f"/api/v1/updates/{upd_id}/comments/",
@@ -387,16 +400,14 @@ class IndustrialBackendAPITestSuite(APITestCase):
                     "technician": self.tech1.id,
                     "status": "PRESENT",
                     "check_in_time": "07:55:00",
-                    "assigned_project": self.project.id,
+                    "assigned_projects": [self.project.id],
                     "assigned_task_note": "Gearbox shaft alignment",
                 },
                 {
                     "client_uuid": c2,
                     "technician": self.tech2.id,
-                    "status": "LATE",
-                    "check_in_time": "08:30:00",
-                    "assigned_project": self.project.id,
-                    "assigned_task_note": "Housing bolts",
+                    "status": "LEAVE",
+                    "assigned_task_note": "",
                 },
             ],
         }
@@ -405,7 +416,7 @@ class IndustrialBackendAPITestSuite(APITestCase):
         )
         self.assertEqual(up_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(up_resp.data["summary"]["present"], 1)
-        self.assertEqual(up_resp.data["summary"]["late"], 1)
+        self.assertEqual(up_resp.data["summary"]["leave"], 1)
 
         # Idempotent re-submission works cleanly
         up_resp2 = self.client.post(
@@ -414,12 +425,11 @@ class IndustrialBackendAPITestSuite(APITestCase):
         self.assertEqual(up_resp2.status_code, status.HTTP_200_OK)
         self.assertEqual(DailyAttendance.objects.filter(date=today).count(), 2)
 
-        # Technician only sees their own daily record
+        # Technicians CAN view the full day's attendance roster (read-only)
         self._auth_as(self.tech1)
         tech_daily = self.client.get(f"/api/v1/attendance/daily/?date={today.isoformat()}")
         self.assertEqual(tech_daily.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(tech_daily.data["records"]), 1)
-        self.assertEqual(tech_daily.data["records"][0]["technician"], self.tech1.id)
+        self.assertGreaterEqual(len(tech_daily.data["records"]), 2)
 
         # Monthly report aggregates counts & distinct projects
         self._auth_as(self.manager)

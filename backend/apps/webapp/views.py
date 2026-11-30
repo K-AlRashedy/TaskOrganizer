@@ -49,6 +49,9 @@ from apps.notifications.trello import (
 from apps.projects.models import (
     Project,
     ProjectUpdate,
+    SideTask,
+    SideTaskPhoto,
+    SideTaskUpdate,
     Task,
     UpdateComment,
     UpdatePhoto,
@@ -185,11 +188,7 @@ def dashboard_view(request):
     on_duty = DailyAttendance.objects.filter(
         date=today,
         technician__in=field_members,
-        status__in=[
-            DailyAttendance.Status.PRESENT,
-            DailyAttendance.Status.LATE,
-            DailyAttendance.Status.ERRAND,
-        ],
+        status=DailyAttendance.Status.PRESENT,
     ).count()
     presence_pct = round((on_duty / total_field) * 100) if total_field > 0 else 0
 
@@ -326,7 +325,9 @@ def projects_hub_view(request):
 
 def _group_project_tasks(project: Project, user: User) -> list[dict]:
     tasks = list(
-        project.tasks.prefetch_related("assigned_to").order_by("order", "id")
+        project.tasks.select_related("created_by", "completed_by")
+        .prefetch_related("assigned_to")
+        .order_by("order", "id")
     )
     assigned_map: dict[int, set[int]] = {
         t.pk: {u.pk for u in t.assigned_to.all()} for t in tasks
@@ -338,7 +339,8 @@ def _group_project_tasks(project: Project, user: User) -> list[dict]:
         stage_tasks = [t for t in tasks if t.stage == stage_code]
         for t in stage_tasks:
             t.can_user_toggle = is_mgr_or_eng or (
-                user.is_technician_role and user.pk in assigned_map[t.pk]
+                user.is_technician_role
+                and (user.pk in assigned_map[t.pk] or len(assigned_map[t.pk]) == 0)
             )
         if stage_tasks:
             done_c = sum(1 for t in stage_tasks if t.status == Task.Status.DONE)
@@ -361,7 +363,7 @@ def project_detail_view(request, project_id: int):
     )
     stage_groups = _group_project_tasks(project, request.user)
     updates = list(
-        project.updates.select_related("author", "task")
+        project.updates.select_related("author", "edited_by", "task")
         .prefetch_related("photos", "comments__author", "comments__mentioned_users")
         .order_by("-happened_at", "-created_at")[:100]
     )
@@ -520,16 +522,19 @@ def task_create_view(request, project_id: int):
                 client_uuid=uuid.uuid4(),
                 project=project,
                 title=title,
+                description=(request.POST.get("description") or "").strip(),
                 stage=stage,
                 weight=weight,
                 order=next_order,
                 due_date=datetime.date.fromisoformat(due_raw) if due_raw else None,
+                created_by=request.user,
             )
             if assignee_ids:
                 task.assigned_to.set(User.objects.filter(id__in=assignee_ids))
 
     project = _visible_projects_for_user(request.user).get(pk=project.pk)
     stage_groups = _group_project_tasks(project, request.user)
+    team_users = list(User.objects.filter(is_active=True).order_by("role", "first_name", "username"))
     if request.headers.get("HX-Request") == "true":
         resp = render(
             request,
@@ -537,6 +542,7 @@ def task_create_view(request, project_id: int):
             {
                 "project": project,
                 "stage_groups": stage_groups,
+                "team_users": team_users,
                 "oob_progress": True,
             },
         )
@@ -549,12 +555,14 @@ def task_create_view(request, project_id: int):
 @require_POST
 def task_toggle_view(request, task_id: int):
     task = get_object_or_404(
-        Task.objects.select_related("project").prefetch_related("assigned_to"),
+        Task.objects.select_related("project", "completed_by").prefetch_related("assigned_to"),
         pk=task_id,
     )
     user = request.user
+    is_assigned = task.assigned_to.filter(pk=user.pk).exists()
+    is_unassigned = not task.assigned_to.exists()
     can_toggle = user.is_admin_role or user.is_engineer_role or (
-        user.is_technician_role and task.assigned_to.filter(pk=user.pk).exists()
+        user.is_technician_role and (is_assigned or is_unassigned)
     )
     if not can_toggle:
         return HttpResponseForbidden("Insufficient permissions.")
@@ -562,6 +570,7 @@ def task_toggle_view(request, task_id: int):
     lang = get_ui_lang(request)
     t = UI_STRINGS[lang]
 
+    old_status = task.status
     requested_status = request.POST.get("status")
     if requested_status in dict(Task.Status.choices):
         task.status = requested_status
@@ -569,20 +578,65 @@ def task_toggle_view(request, task_id: int):
         task.status = (
             Task.Status.TODO if task.status == Task.Status.DONE else Task.Status.DONE
         )
+    if task.status == Task.Status.DONE and old_status != Task.Status.DONE:
+        task.completed_by = user
+    elif task.status != Task.Status.DONE:
+        task.completed_by = None
     task.save()
+
+    if task.status == Task.Status.DONE and user.is_technician_role and is_unassigned:
+        task.assigned_to.add(user)
+
+    if request.POST.get("from_my_tasks") == "1":
+        messages.success(request, t["toast_task_updated"])
+        next_u = request.POST.get("next") or "/my-tasks/"
+        return redirect(next_u)
 
     project = _visible_projects_for_user(user).get(pk=task.project_id)
     stage_groups = _group_project_tasks(project, user)
+    team_users = list(User.objects.filter(is_active=True).order_by("role", "first_name", "username"))
     resp = render(
         request,
         "webapp/partials/project_tasks_panel.html",
         {
             "project": project,
             "stage_groups": stage_groups,
+            "team_users": team_users,
             "oob_progress": True,
         },
     )
     return _hx_toast_response(resp, t["toast_task_updated"])
+
+
+@login_required
+@require_POST
+def task_assign_view(request, task_id: int):
+    if not (request.user.is_admin_role or request.user.is_engineer_role):
+        return HttpResponseForbidden("Insufficient permissions.")
+    task = get_object_or_404(Task, pk=task_id)
+    assignee_ids = [uid for uid in request.POST.getlist("assigned_to") if str(uid).isdigit()]
+    task.assigned_to.set(User.objects.filter(id__in=assignee_ids, is_active=True))
+    lang = get_ui_lang(request)
+    t = UI_STRINGS[lang]
+    if request.headers.get("HX-Request") == "true":
+        project = _visible_projects_for_user(request.user).get(pk=task.project_id)
+        stage_groups = _group_project_tasks(project, request.user)
+        team_users = list(
+            User.objects.filter(is_active=True).order_by("role", "first_name", "username")
+        )
+        resp = render(
+            request,
+            "webapp/partials/project_tasks_panel.html",
+            {
+                "project": project,
+                "stage_groups": stage_groups,
+                "team_users": team_users,
+                "oob_progress": False,
+            },
+        )
+        return _hx_toast_response(resp, t["toast_task_updated"])
+    messages.success(request, t["toast_task_updated"])
+    return redirect(f"/projects/{task.project_id}/?tab=tasks")
 
 
 @login_required
@@ -635,7 +689,12 @@ def project_tasks_options_view(request):
 @require_POST
 def update_create_view(request):
     user = request.user
-    if not (user.is_admin_role or user.is_engineer_role or user.is_technician_role):
+    if not (
+        user.is_admin_role
+        or user.is_engineer_role
+        or user.is_manager_role
+        or user.is_technician_role
+    ):
         return HttpResponseForbidden("Insufficient permissions.")
 
     lang = get_ui_lang(request)
@@ -694,15 +753,33 @@ def update_create_view(request):
 
 @login_required
 @require_POST
-def update_delete_view(request, update_id: int):
-    upd = get_object_or_404(ProjectUpdate, pk=update_id)
-    can_del = (
+def update_edit_view(request, update_id: int):
+    if not (
         request.user.is_admin_role
         or request.user.is_engineer_role
-        or upd.author_id == request.user.pk
-    )
-    if not can_del:
+        or request.user.is_manager_role
+    ):
         return HttpResponseForbidden("Insufficient permissions.")
+    upd = get_object_or_404(ProjectUpdate, pk=update_id)
+    description = (request.POST.get("description") or "").strip()
+    if description:
+        upd.description = description
+        if "location_note" in request.POST:
+            upd.location_note = (request.POST.get("location_note") or "").strip()
+        upd.edited_by = request.user
+        upd.save(update_fields=["description", "location_note", "edited_by", "updated_at"])
+        lang = get_ui_lang(request)
+        messages.success(request, UI_STRINGS[lang]["toast_update_edited"])
+    return redirect(f"/projects/{upd.project_id}/?tab=timeline")
+
+
+@login_required
+@require_POST
+def update_delete_view(request, update_id: int):
+    # ONLY Super Admin / Admin role can delete old updates
+    if not request.user.is_admin_role:
+        return HttpResponseForbidden("Only Super Admin can delete updates.")
+    upd = get_object_or_404(ProjectUpdate, pk=update_id)
     project_id = upd.project_id
     upd.delete()
     lang = get_ui_lang(request)
@@ -770,17 +847,29 @@ def attendance_view(request):
         members = list(
             User.objects.filter(is_active=True, is_active_field_member=True)
         )
+        valid_statuses = {c for c, _ in DailyAttendance.Status.choices}
         with transaction.atomic():
             for member in members:
                 st = request.POST.get(f"status_{member.pk}") or DailyAttendance.Status.PRESENT
-                proj_raw = request.POST.get(f"project_{member.pk}") or ""
+                if st not in valid_statuses:
+                    st = DailyAttendance.Status.PRESENT
+                proj_ids = [
+                    int(pid)
+                    for pid in request.POST.getlist(f"projects_{member.pk}")
+                    if str(pid).isdigit()
+                ]
+                if not proj_ids:
+                    proj_raw = request.POST.get(f"project_{member.pk}") or ""
+                    if proj_raw.isdigit():
+                        proj_ids = [int(proj_raw)]
                 note = (request.POST.get(f"note_{member.pk}") or "").strip()
-                proj_id = int(proj_raw) if proj_raw.isdigit() else None
                 absentish = st in {
                     DailyAttendance.Status.ABSENT,
                     DailyAttendance.Status.LEAVE,
-                    DailyAttendance.Status.DAY_OFF,
                 }
+                if absentish:
+                    proj_ids = []
+                first_proj_id = proj_ids[0] if proj_ids else None
                 existing = DailyAttendance.objects.filter(
                     date=target_date, technician=member
                 ).first()
@@ -793,74 +882,67 @@ def attendance_view(request):
                         else timezone.localtime().time().replace(microsecond=0)
                     )
                 )
-                DailyAttendance.objects.update_or_create(
+                rec, _ = DailyAttendance.objects.update_or_create(
                     date=target_date,
                     technician=member,
                     defaults={
                         "status": st,
                         "check_in_time": check_in,
-                        "assigned_project_id": None if absentish else proj_id,
+                        "assigned_project_id": first_proj_id,
                         "assigned_task_note": "" if absentish else note,
                         "recorded_by": request.user,
                     },
                 )
-        on_duty_saved = DailyAttendance.objects.filter(
-            date=target_date,
-            technician__in=members,
-            status__in=[
-                DailyAttendance.Status.PRESENT,
-                DailyAttendance.Status.LATE,
-                DailyAttendance.Status.ERRAND,
-            ],
-        ).count()
-        emit_notification(
-            event_type=SystemNotification.EventType.ATTENDANCE_SAVED,
-            title_ar=f"تحديث كشف الحضور ({target_date.isoformat()})",
-            title_en=f"Attendance Saved ({target_date.isoformat()})",
-            body_ar=f"بواسطة {request.user.display_name} • {on_duty_saved} / {len(members)} على رأس العمل",
-            body_en=f"By {request.user.display_name} • {on_duty_saved} / {len(members)} on duty",
-            actor=request.user,
-            link_url=f"/attendance/?date={target_date.isoformat()}",
-        )
+                rec.assigned_projects.set(Project.objects.filter(id__in=proj_ids))
         if request.headers.get("HX-Request") == "true":
             resp = HttpResponse(status=204)
             return _hx_toast_response(resp, t["att_saved_toast"])
         messages.success(request, t["att_saved_toast"])
         return redirect(f"/attendance/?date={target_date.isoformat()}")
 
-    # Daily roster data
-    if request.user.is_technician_role:
-        members = list(User.objects.filter(pk=request.user.pk))
-    else:
-        members = list(
-            User.objects.filter(is_active=True, is_active_field_member=True).order_by(
-                "first_name", "last_name", "username"
-            )
+    # Daily roster data — ALL authenticated users (including technicians) see the full day's attendance
+    members = list(
+        User.objects.filter(is_active=True, is_active_field_member=True).order_by(
+            "first_name", "last_name", "username"
         )
+    )
     saved_map = {
         r.technician_id: r
         for r in DailyAttendance.objects.filter(
             date=target_date, technician__in=members
-        ).select_related("assigned_project")
+        )
+        .select_related("assigned_project")
+        .prefetch_related("assigned_projects")
     }
     roster_rows = []
     present_total = 0
+    absent_total = 0
+    leave_total = 0
     for m in members:
         rec = saved_map.get(m.pk)
         st = rec.status if rec else DailyAttendance.Status.PRESENT
-        if rec and st in {
-            DailyAttendance.Status.PRESENT,
-            DailyAttendance.Status.LATE,
-            DailyAttendance.Status.ERRAND,
-        }:
-            present_total += 1
+        if rec:
+            if st == DailyAttendance.Status.PRESENT:
+                present_total += 1
+            elif st == DailyAttendance.Status.ABSENT:
+                absent_total += 1
+            elif st == DailyAttendance.Status.LEAVE:
+                leave_total += 1
+        assigned_projs = list(rec.assigned_projects.all()) if rec else []
+        if rec and not assigned_projs and rec.assigned_project:
+            assigned_projs = [rec.assigned_project]
+        assigned_proj_ids = [p.pk for p in assigned_projs]
+        is_supervisor = bool(m.is_admin_role or m.is_engineer_role or m.is_manager_role)
         roster_rows.append(
             {
                 "member": m,
                 "record": rec,
                 "status": st,
-                "assigned_project_id": rec.assigned_project_id if rec else None,
-                "assigned_project": rec.assigned_project if rec else None,
+                "assigned_project_id": assigned_proj_ids[0] if assigned_proj_ids else None,
+                "assigned_project": assigned_projs[0] if assigned_projs else None,
+                "assigned_projects": assigned_projs,
+                "assigned_project_ids": assigned_proj_ids,
+                "is_supervisor": is_supervisor,
                 "note": rec.assigned_task_note if rec else "",
                 "is_saved": rec is not None,
             }
@@ -881,7 +963,7 @@ def attendance_view(request):
     m_records = list(
         DailyAttendance.objects.filter(
             date__range=(m_start, m_end), technician__in=members
-        )
+        ).prefetch_related("assigned_projects")
     )
     m_updates = list(
         ProjectUpdate.objects.filter(
@@ -893,22 +975,25 @@ def attendance_view(request):
     for m in members:
         t_recs = [r for r in m_records if r.technician_id == m.pk]
         t_upds = [u for u in m_updates if u["author_id"] == m.pk]
-        proj_ids = {r.assigned_project_id for r in t_recs if r.assigned_project_id} | {
-            u["project_id"] for u in t_upds if u["project_id"]
-        }
+        proj_ids = set()
+        for r in t_recs:
+            if r.assigned_project_id:
+                proj_ids.add(r.assigned_project_id)
+            for p in r.assigned_projects.all():
+                proj_ids.add(p.pk)
+        for u in t_upds:
+            if u["project_id"]:
+                proj_ids.add(u["project_id"])
         present_c = sum(1 for r in t_recs if r.status == DailyAttendance.Status.PRESENT)
-        late_c = sum(1 for r in t_recs if r.status == DailyAttendance.Status.LATE)
-        errand_c = sum(1 for r in t_recs if r.status == DailyAttendance.Status.ERRAND)
-        active_days = present_c + late_c + errand_c
-        rate_pct = round((active_days / max(1, len(t_recs))) * 100) if t_recs else 0
+        absent_c = sum(1 for r in t_recs if r.status == DailyAttendance.Status.ABSENT)
+        leave_c = sum(1 for r in t_recs if r.status == DailyAttendance.Status.LEAVE)
+        rate_pct = round((present_c / max(1, len(t_recs))) * 100) if t_recs else 0
         monthly_rows.append(
             {
                 "member": m,
                 "present": present_c,
-                "late": late_c,
-                "absent": sum(1 for r in t_recs if r.status == DailyAttendance.Status.ABSENT),
-                "leave": sum(1 for r in t_recs if r.status == DailyAttendance.Status.LEAVE),
-                "errand": errand_c,
+                "absent": absent_c,
+                "leave": leave_c,
                 "projects_count": len(proj_ids),
                 "updates_count": len(t_upds),
                 "rate_pct": rate_pct,
@@ -933,6 +1018,8 @@ def attendance_view(request):
             "today": today,
             "roster_rows": roster_rows,
             "present_total": present_total,
+            "absent_total": absent_total,
+            "leave_total": leave_total,
             "attendance_choices": DailyAttendance.Status.choices,
             "open_projects": open_projects,
             "year": year,
@@ -1504,3 +1591,272 @@ def telegram_test_view(request):
     else:
         messages.warning(request, detail)
     return redirect("/team/?tab=integrations")
+
+
+@login_required
+def my_tasks_view(request):
+    """Dedicated 'My Tasks' (المهام الخاصة) page showing tasks assigned to the user with their projects."""
+    user = request.user
+    can_pick_user = bool(user.is_admin_role or user.is_engineer_role or user.is_manager_role)
+    target_user = user
+    selected_user_id = (request.GET.get("user") or "").strip()
+    if can_pick_user and selected_user_id.isdigit():
+        candidate = User.objects.filter(pk=int(selected_user_id), is_active=True).first()
+        if candidate is not None:
+            target_user = candidate
+
+    status_filter = (request.GET.get("status") or "open").strip().lower()
+    tasks_qs = (
+        Task.objects.filter(assigned_to=target_user)
+        .select_related("project", "created_by", "completed_by")
+        .prefetch_related("assigned_to")
+        .order_by("status", "due_date", "-updated_at")
+    )
+    if status_filter == "open":
+        tasks_qs = tasks_qs.exclude(status=Task.Status.DONE)
+    elif status_filter == "done":
+        tasks_qs = tasks_qs.filter(status=Task.Status.DONE)
+
+    side_tasks_qs = (
+        SideTask.objects.filter(assigned_to=target_user)
+        .select_related("created_by", "completed_by")
+        .prefetch_related("assigned_to", "updates__author")
+        .order_by("-updated_at")
+    )
+    if status_filter == "open":
+        side_tasks_qs = side_tasks_qs.exclude(
+            status__in=[SideTask.Status.DONE, SideTask.Status.CANCELLED]
+        )
+    elif status_filter == "done":
+        side_tasks_qs = side_tasks_qs.filter(status=SideTask.Status.DONE)
+
+    team_users = (
+        list(User.objects.filter(is_active=True).order_by("role", "first_name", "username"))
+        if can_pick_user
+        else []
+    )
+    today = timezone.localdate()
+    today_att = (
+        DailyAttendance.objects.filter(date=today, technician=target_user)
+        .prefetch_related("assigned_projects")
+        .first()
+    )
+    today_projects = list(today_att.assigned_projects.all()) if today_att else []
+
+    return render(
+        request,
+        "webapp/my_tasks.html",
+        {
+            "active_nav": "my_tasks",
+            "target_user": target_user,
+            "can_pick_user": can_pick_user,
+            "team_users": team_users,
+            "status_filter": status_filter,
+            "tasks": list(tasks_qs),
+            "side_tasks": list(side_tasks_qs),
+            "today_projects": today_projects,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def side_tasks_view(request):
+    """Standalone / Side Tasks (المهام الجانبية) not linked to any project."""
+    lang = get_ui_lang(request)
+    t = UI_STRINGS[lang]
+
+    if request.method == "POST":
+        title = (request.POST.get("title") or "").strip()
+        if title:
+            due_raw = (request.POST.get("due_date") or "").strip()
+            assignee_ids = [
+                uid for uid in request.POST.getlist("assigned_to") if str(uid).isdigit()
+            ]
+            with transaction.atomic():
+                st = SideTask.objects.create(
+                    title=title,
+                    source=(request.POST.get("source") or "").strip(),
+                    description=(request.POST.get("description") or "").strip(),
+                    what_happened=(request.POST.get("what_happened") or "").strip(),
+                    priority=request.POST.get("priority") or SideTask.Priority.MEDIUM,
+                    status=request.POST.get("status") or SideTask.Status.TODO,
+                    due_date=datetime.date.fromisoformat(due_raw) if due_raw else None,
+                    created_by=request.user,
+                )
+                if assignee_ids:
+                    st.assigned_to.set(User.objects.filter(id__in=assignee_ids, is_active=True))
+            messages.success(request, t["toast_side_task_created"])
+            return redirect("web-side-tasks")
+
+    status_filter = (request.GET.get("status") or "all").strip().lower()
+    q = (request.GET.get("q") or "").strip()
+    qs = (
+        SideTask.objects.select_related("created_by", "completed_by")
+        .prefetch_related(
+            "assigned_to",
+            "updates__author",
+            "updates__edited_by",
+            "updates__photos",
+        )
+        .order_by("-updated_at", "-created_at")
+    )
+    if q:
+        qs = qs.filter(
+            Q(code__icontains=q)
+            | Q(title__icontains=q)
+            | Q(source__icontains=q)
+            | Q(description__icontains=q)
+            | Q(what_happened__icontains=q)
+        )
+    if status_filter == "open":
+        qs = qs.exclude(status__in=[SideTask.Status.DONE, SideTask.Status.CANCELLED])
+    elif status_filter == "done":
+        qs = qs.filter(status=SideTask.Status.DONE)
+
+    team_users = list(
+        User.objects.filter(is_active=True).order_by("role", "first_name", "username")
+    )
+    return render(
+        request,
+        "webapp/side_tasks.html",
+        {
+            "active_nav": "side_tasks",
+            "side_tasks": list(qs[:150]),
+            "status_filter": status_filter,
+            "q": q,
+            "team_users": team_users,
+            "priorities": SideTask.Priority.choices,
+            "statuses": SideTask.Status.choices,
+        },
+    )
+
+
+@login_required
+@require_POST
+def side_task_toggle_view(request, side_task_id: int):
+    st = get_object_or_404(SideTask.objects.prefetch_related("assigned_to"), pk=side_task_id)
+    user = request.user
+    old_status = st.status
+    requested_status = request.POST.get("status")
+    if requested_status in dict(SideTask.Status.choices):
+        st.status = requested_status
+    else:
+        st.status = (
+            SideTask.Status.TODO if st.status == SideTask.Status.DONE else SideTask.Status.DONE
+        )
+    if st.status == SideTask.Status.DONE and old_status != SideTask.Status.DONE:
+        st.completed_by = user
+    elif st.status != SideTask.Status.DONE:
+        st.completed_by = None
+    st.save()
+    if st.status == SideTask.Status.DONE and user.is_technician_role and not st.assigned_to.exists():
+        st.assigned_to.add(user)
+    lang = get_ui_lang(request)
+    messages.success(request, UI_STRINGS[lang]["toast_side_task_updated"])
+    next_u = request.POST.get("next") or "/side-tasks/"
+    return redirect(next_u)
+
+
+@login_required
+@require_POST
+def side_task_edit_view(request, side_task_id: int):
+    st = get_object_or_404(SideTask, pk=side_task_id)
+    user = request.user
+    if not (
+        user.is_admin_role
+        or user.is_engineer_role
+        or user.is_manager_role
+        or st.created_by_id == user.pk
+    ):
+        return HttpResponseForbidden("Insufficient permissions.")
+    st.title = (request.POST.get("title") or st.title).strip()
+    st.source = (request.POST.get("source") or "").strip()
+    st.description = (request.POST.get("description") or "").strip()
+    st.what_happened = (request.POST.get("what_happened") or "").strip()
+    if request.POST.get("status") in dict(SideTask.Status.choices):
+        old_s = st.status
+        st.status = request.POST["status"]
+        if st.status == SideTask.Status.DONE and old_s != SideTask.Status.DONE:
+            st.completed_by = user
+        elif st.status != SideTask.Status.DONE:
+            st.completed_by = None
+    if request.POST.get("priority") in dict(SideTask.Priority.choices):
+        st.priority = request.POST["priority"]
+    st.save()
+    if "assigned_to" in request.POST:
+        assignee_ids = [
+            uid for uid in request.POST.getlist("assigned_to") if str(uid).isdigit()
+        ]
+        st.assigned_to.set(User.objects.filter(id__in=assignee_ids, is_active=True))
+    lang = get_ui_lang(request)
+    messages.success(request, UI_STRINGS[lang]["toast_side_task_updated"])
+    return redirect("web-side-tasks")
+
+
+@login_required
+@require_POST
+def side_task_delete_view(request, side_task_id: int):
+    if not request.user.is_admin_role:
+        return HttpResponseForbidden("Only Super Admin can delete side tasks.")
+    st = get_object_or_404(SideTask, pk=side_task_id)
+    st.delete()
+    lang = get_ui_lang(request)
+    messages.success(request, UI_STRINGS[lang]["toast_side_task_deleted"])
+    return redirect("web-side-tasks")
+
+
+@login_required
+@require_POST
+def side_task_followup_create_view(request, side_task_id: int):
+    st = get_object_or_404(SideTask, pk=side_task_id)
+    body = (request.POST.get("body") or "").strip()
+    if body:
+        with transaction.atomic():
+            upd = SideTaskUpdate.objects.create(
+                side_task=st,
+                author=request.user,
+                body=body,
+            )
+            for img_file in request.FILES.getlist("photos"):
+                SideTaskPhoto.objects.create(update=upd, image=img_file)
+            # Also update latest what_happened summary if empty
+            if not st.what_happened:
+                st.what_happened = body
+                st.save(update_fields=["what_happened", "updated_at"])
+        lang = get_ui_lang(request)
+        messages.success(request, UI_STRINGS[lang]["toast_followup_added"])
+    next_u = request.POST.get("next") or "/side-tasks/"
+    return redirect(next_u)
+
+
+@login_required
+@require_POST
+def side_task_update_edit_view(request, update_id: int):
+    if not (
+        request.user.is_admin_role
+        or request.user.is_engineer_role
+        or request.user.is_manager_role
+    ):
+        return HttpResponseForbidden("Insufficient permissions.")
+    upd = get_object_or_404(SideTaskUpdate, pk=update_id)
+    body = (request.POST.get("body") or "").strip()
+    if body:
+        upd.body = body
+        upd.edited_by = request.user
+        upd.save(update_fields=["body", "edited_by", "updated_at"])
+        lang = get_ui_lang(request)
+        messages.success(request, UI_STRINGS[lang]["toast_update_edited"])
+    return redirect("web-side-tasks")
+
+
+@login_required
+@require_POST
+def side_task_update_delete_view(request, update_id: int):
+    if not request.user.is_admin_role:
+        return HttpResponseForbidden("Only Super Admin can delete updates.")
+    upd = get_object_or_404(SideTaskUpdate, pk=update_id)
+    upd.delete()
+    lang = get_ui_lang(request)
+    messages.success(request, UI_STRINGS[lang]["toast_update_deleted"])
+    return redirect("web-side-tasks")

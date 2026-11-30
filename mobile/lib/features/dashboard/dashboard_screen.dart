@@ -50,6 +50,22 @@ class DashboardScreen extends ConsumerWidget {
         onTap: () => context.go('/projects'),
       ),
       _QuickActionPill(
+        icon: Icons.assignment_ind_rounded,
+        label: Localizations.localeOf(context).languageCode == 'ar'
+            ? 'المهام الخاصة'
+            : 'My Tasks',
+        accent: AppColors.primaryBlue,
+        onTap: () => context.push('/my-tasks'),
+      ),
+      _QuickActionPill(
+        icon: Icons.bolt_rounded,
+        label: Localizations.localeOf(context).languageCode == 'ar'
+            ? 'المهام الجانبية'
+            : 'Side Tasks',
+        accent: AppColors.warning,
+        onTap: () => context.push('/side-tasks'),
+      ),
+      _QuickActionPill(
         icon: Icons.fact_check_rounded,
         label: l10n.actionDailyRoster,
         accent: AppColors.success,

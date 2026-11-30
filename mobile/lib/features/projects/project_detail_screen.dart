@@ -991,7 +991,11 @@ class _TasksTab extends ConsumerWidget {
                         final task = taskEntry.value;
                         final canToggle = (user?.canManageProjects ?? false) ||
                             ((user?.isTechnician ?? false) &&
-                                task.assignedTo.any((u) => u.id == user!.id));
+                                (task.assignedTo.any((u) => u.id == user!.id) ||
+                                    task.assignedTo.isEmpty));
+                        final isAr =
+                            Localizations.localeOf(context).languageCode ==
+                                'ar';
 
                         return Column(
                           children: [
@@ -1079,6 +1083,18 @@ class _TasksTab extends ConsumerWidget {
                                                     ),
                                             ),
                                           ),
+                                          if (task.description.isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              task.description,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: muted,
+                                              ),
+                                            ),
+                                          ],
                                           const SizedBox(height: 6),
                                           Wrap(
                                             spacing: 6,
@@ -1096,6 +1112,21 @@ class _TasksTab extends ConsumerWidget {
                                                         ? AppColors.danger
                                                         : AppColors.muted),
                                               ),
+                                              for (final assignee
+                                                  in task.assignedTo)
+                                                StatusPill(
+                                                  compact: true,
+                                                  label: assignee.displayName,
+                                                  color: AppColors.primaryBlue,
+                                                ),
+                                              if (task.completedBy != null)
+                                                StatusPill(
+                                                  compact: true,
+                                                  label: isAr
+                                                      ? '✓ أنجزها: ${task.completedBy!.displayName}'
+                                                      : '✓ Done by: ${task.completedBy!.displayName}',
+                                                  color: AppColors.success,
+                                                ),
                                               SyncStatusBadge(
                                                 syncStatus: task.syncStatus,
                                               ),
@@ -1232,6 +1263,8 @@ class _TimelineUpdateCardState extends ConsumerState<_TimelineUpdateCard> {
         dt != null ? DateFormat('yyyy-MM-dd · HH:mm').format(dt) : u.happenedAt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = AppColors.textSecondary(isDark);
+    final currentUser = ref.watch(authProvider).user;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
 
     return AppCard(
       padding: const EdgeInsets.all(16),
@@ -1254,7 +1287,9 @@ class _TimelineUpdateCardState extends ConsumerState<_TimelineUpdateCard> {
                       ),
                     ),
                     Text(
-                      timeLabel,
+                      u.editedByName != null
+                          ? '$timeLabel · ${isAr ? "عُدّل بواسطة" : "Edited by"} ${u.editedByName}'
+                          : timeLabel,
                       style: TextStyle(
                         fontSize: 11.5,
                         color: muted,
@@ -1269,6 +1304,106 @@ class _TimelineUpdateCardState extends ConsumerState<_TimelineUpdateCard> {
                 label: L10nLabels.updateType(l10n, u.updateType),
                 color: AppColors.forUpdateType(u.updateType),
               ),
+              if ((currentUser?.canEditUpdates ?? false) && u.id > 0)
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  tooltip: isAr ? 'تعديل التحديث' : 'Edit Update',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    final ctrl = TextEditingController(text: u.description);
+                    final saved = await showDialog<String>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: Text(isAr ? 'تعديل نص التحديث' : 'Edit Update'),
+                        content: TextField(
+                          controller: ctrl,
+                          maxLines: 5,
+                          decoration: InputDecoration(
+                            border: const OutlineInputBorder(),
+                            hintText: isAr ? 'نص التحديث...' : 'Update text...',
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: Text(l10n.cancel),
+                          ),
+                          FilledButton(
+                            onPressed: () =>
+                                Navigator.pop(ctx, ctrl.text.trim()),
+                            child: Text(l10n.save),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (saved != null && saved.isNotEmpty) {
+                      try {
+                        await ref
+                            .read(projectsRepositoryProvider)
+                            .editProjectUpdate(u.id, saved);
+                        ref.invalidate(projectDetailProvider(widget.projectId));
+                        ref.invalidate(dashboardSummaryProvider);
+                      } catch (_) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(l10n.errorGeneric)),
+                          );
+                        }
+                      }
+                    }
+                  },
+                ),
+              if ((currentUser?.canDeleteUpdates ?? false) && u.id > 0)
+                IconButton(
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 18,
+                    color: AppColors.danger,
+                  ),
+                  tooltip: isAr ? 'حذف التحديث' : 'Delete Update',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    final confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: Text(isAr ? 'حذف التحديث؟' : 'Delete Update?'),
+                        content: Text(
+                          isAr
+                              ? 'هل أنت متأكد من حذف هذا التحديث نهائياً؟'
+                              : 'Permanently delete this update?',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: Text(l10n.cancel),
+                          ),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.danger,
+                            ),
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: Text(isAr ? 'حذف' : 'Delete'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirm == true) {
+                      try {
+                        await ref
+                            .read(projectsRepositoryProvider)
+                            .deleteProjectUpdate(u.id);
+                        ref.invalidate(projectDetailProvider(widget.projectId));
+                        ref.invalidate(dashboardSummaryProvider);
+                      } catch (_) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(l10n.errorGeneric)),
+                          );
+                        }
+                      }
+                    }
+                  },
+                ),
             ],
           ),
           if (u.syncStatus != 'SYNCED') ...[

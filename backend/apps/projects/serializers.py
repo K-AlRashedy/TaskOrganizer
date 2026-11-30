@@ -10,6 +10,9 @@ from apps.accounts.serializers import UserBriefSerializer
 from .models import (
     Project,
     ProjectUpdate,
+    SideTask,
+    SideTaskPhoto,
+    SideTaskUpdate,
     Task,
     UpdateComment,
     UpdatePhoto,
@@ -133,6 +136,7 @@ class UpdateCommentSerializer(serializers.ModelSerializer):
 class ProjectUpdateSerializer(serializers.ModelSerializer):
     client_uuid = serializers.UUIDField(required=False, allow_null=True, validators=[])
     author_detail = UserBriefSerializer(source="author", read_only=True)
+    edited_by_detail = UserBriefSerializer(source="edited_by", read_only=True)
     project_code = serializers.CharField(source="project.code", read_only=True)
     project_title = serializers.CharField(source="project.title", read_only=True)
     project_location = serializers.CharField(source="project.location", read_only=True)
@@ -154,11 +158,14 @@ class ProjectUpdateSerializer(serializers.ModelSerializer):
             "task_title",
             "author",
             "author_detail",
+            "edited_by",
+            "edited_by_detail",
             "update_type",
             "description",
             "location_note",
             "happened_at",
             "created_at",
+            "updated_at",
             "photos",
             "comments",
             "comments_count",
@@ -167,11 +174,14 @@ class ProjectUpdateSerializer(serializers.ModelSerializer):
             "id",
             "author",
             "author_detail",
+            "edited_by",
+            "edited_by_detail",
             "project_code",
             "project_title",
             "project_location",
             "task_title",
             "created_at",
+            "updated_at",
             "photos",
             "comments",
             "comments_count",
@@ -196,6 +206,7 @@ class TaskSerializer(serializers.ModelSerializer):
     client_uuid = serializers.UUIDField(required=False, allow_null=True, validators=[])
     project_code = serializers.CharField(source="project.code", read_only=True)
     project_title = serializers.CharField(source="project.title", read_only=True)
+    project_location = serializers.CharField(source="project.location", read_only=True)
     project_progress_percent = serializers.SerializerMethodField()
     assigned_to = serializers.PrimaryKeyRelatedField(
         queryset=User.objects.filter(is_active=True),
@@ -203,6 +214,8 @@ class TaskSerializer(serializers.ModelSerializer):
         required=False,
     )
     assigned_to_detail = UserBriefSerializer(source="assigned_to", many=True, read_only=True)
+    created_by_detail = UserBriefSerializer(source="created_by", read_only=True)
+    completed_by_detail = UserBriefSerializer(source="completed_by", read_only=True)
 
     class Meta:
         model = Task
@@ -212,6 +225,7 @@ class TaskSerializer(serializers.ModelSerializer):
             "project",
             "project_code",
             "project_title",
+            "project_location",
             "project_progress_percent",
             "title",
             "description",
@@ -219,6 +233,10 @@ class TaskSerializer(serializers.ModelSerializer):
             "status",
             "assigned_to",
             "assigned_to_detail",
+            "created_by",
+            "created_by_detail",
+            "completed_by",
+            "completed_by_detail",
             "due_date",
             "weight",
             "order",
@@ -230,8 +248,13 @@ class TaskSerializer(serializers.ModelSerializer):
             "id",
             "project_code",
             "project_title",
+            "project_location",
             "project_progress_percent",
             "assigned_to_detail",
+            "created_by",
+            "created_by_detail",
+            "completed_by",
+            "completed_by_detail",
             "completed_at",
             "created_at",
             "updated_at",
@@ -332,3 +355,118 @@ class ProjectSerializer(serializers.ModelSerializer):
             recalculate_project_progress(instance.pk)
             instance.refresh_from_db()
         return instance
+
+
+class SideTaskPhotoSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+    thumbnail_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SideTaskPhoto
+        fields = [
+            "id",
+            "update",
+            "image",
+            "image_url",
+            "thumbnail_url",
+            "caption",
+            "uploaded_at",
+        ]
+        read_only_fields = ["id", "update", "image_url", "thumbnail_url", "uploaded_at"]
+        extra_kwargs = {"image": {"write_only": True, "required": True}}
+
+    def get_image_url(self, obj: SideTaskPhoto) -> str | None:
+        return _build_file_url(self.context.get("request"), obj.image)
+
+    def get_thumbnail_url(self, obj: SideTaskPhoto) -> str | None:
+        target = obj.thumbnail if obj.thumbnail else obj.image
+        return _build_file_url(self.context.get("request"), target)
+
+
+class SideTaskUpdateSerializer(serializers.ModelSerializer):
+    author_detail = UserBriefSerializer(source="author", read_only=True)
+    edited_by_detail = UserBriefSerializer(source="edited_by", read_only=True)
+    photos = SideTaskPhotoSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = SideTaskUpdate
+        fields = [
+            "id",
+            "side_task",
+            "author",
+            "author_detail",
+            "body",
+            "edited_by",
+            "edited_by_detail",
+            "photos",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "side_task",
+            "author",
+            "author_detail",
+            "edited_by",
+            "edited_by_detail",
+            "photos",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class SideTaskSerializer(serializers.ModelSerializer):
+    created_by_detail = UserBriefSerializer(source="created_by", read_only=True)
+    completed_by_detail = UserBriefSerializer(source="completed_by", read_only=True)
+    assigned_to = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(is_active=True),
+        many=True,
+        required=False,
+    )
+    assigned_to_detail = UserBriefSerializer(source="assigned_to", many=True, read_only=True)
+    updates = SideTaskUpdateSerializer(many=True, read_only=True)
+    updates_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SideTask
+        fields = [
+            "id",
+            "code",
+            "title",
+            "source",
+            "description",
+            "what_happened",
+            "status",
+            "priority",
+            "created_by",
+            "created_by_detail",
+            "assigned_to",
+            "assigned_to_detail",
+            "completed_by",
+            "completed_by_detail",
+            "due_date",
+            "completed_at",
+            "created_at",
+            "updated_at",
+            "updates",
+            "updates_count",
+        ]
+        read_only_fields = [
+            "id",
+            "code",
+            "created_by",
+            "created_by_detail",
+            "assigned_to_detail",
+            "completed_by",
+            "completed_by_detail",
+            "completed_at",
+            "created_at",
+            "updated_at",
+            "updates",
+            "updates_count",
+        ]
+
+    def get_updates_count(self, obj: SideTask) -> int:
+        if hasattr(obj, "_prefetched_objects_cache") and "updates" in obj._prefetched_objects_cache:
+            return len(obj.updates.all())
+        return obj.updates.count()

@@ -15,6 +15,8 @@ class SystemNotification(models.Model):
         TASK_CREATED = "TASK_CREATED", "Task Created"
         TASK_UPDATED = "TASK_UPDATED", "Task Updated"
         TASK_DELETED = "TASK_DELETED", "Task Deleted"
+        SIDE_TASK_CREATED = "SIDE_TASK_CREATED", "Side Task Created"
+        SIDE_TASK_UPDATE = "SIDE_TASK_UPDATE", "Side Task Follow-up"
         UPDATE_CREATED = "UPDATE_CREATED", "Field Update Created"
         UPDATE_DELETED = "UPDATE_DELETED", "Field Update Deleted"
         COMMENT_CREATED = "COMMENT_CREATED", "Comment Created"

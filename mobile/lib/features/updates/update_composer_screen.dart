@@ -18,9 +18,14 @@ import '../../core/widgets/ui_kit.dart';
 import '../projects/projects_provider.dart';
 
 class UpdateComposerScreen extends ConsumerStatefulWidget {
-  const UpdateComposerScreen({super.key, this.initialProjectId});
+  const UpdateComposerScreen({
+    super.key,
+    this.initialProjectId,
+    this.initialTaskId,
+  });
 
   final int? initialProjectId;
+  final int? initialTaskId;
 
   @override
   ConsumerState<UpdateComposerScreen> createState() =>
@@ -45,6 +50,7 @@ class _UpdateComposerScreenState extends ConsumerState<UpdateComposerScreen> {
   void initState() {
     super.initState();
     _selectedProjectId = widget.initialProjectId;
+    _selectedTaskId = widget.initialTaskId;
   }
 
   @override
@@ -54,34 +60,43 @@ class _UpdateComposerScreenState extends ConsumerState<UpdateComposerScreen> {
     super.dispose();
   }
 
+  Future<void> _stageSingleFile(String rawPath) async {
+    try {
+      final res = await PhotoCompressor.compressToWebP(rawPath);
+      _photos.add(
+        StagedPhotoInput(
+          clientUuid: _uuid.v4(),
+          filePath: res.filePath,
+          originalBytes: res.originalBytes,
+          compressedBytes: res.compressedBytes,
+        ),
+      );
+    } catch (_) {
+      final file = File(rawPath);
+      final size = await file.length();
+      _photos.add(
+        StagedPhotoInput(
+          clientUuid: _uuid.v4(),
+          filePath: rawPath,
+          originalBytes: size,
+          compressedBytes: size,
+        ),
+      );
+    }
+  }
+
   Future<void> _pickPhoto(ImageSource source) async {
     setState(() => _compressing = true);
     try {
       if (source == ImageSource.gallery) {
         final pickedList = await _picker.pickMultiImage();
         for (final xf in pickedList) {
-          final res = await PhotoCompressor.compressToWebP(xf.path);
-          _photos.add(
-            StagedPhotoInput(
-              clientUuid: _uuid.v4(),
-              filePath: res.filePath,
-              originalBytes: res.originalBytes,
-              compressedBytes: res.compressedBytes,
-            ),
-          );
+          await _stageSingleFile(xf.path);
         }
       } else {
         final xf = await _picker.pickImage(source: ImageSource.camera);
         if (xf != null) {
-          final res = await PhotoCompressor.compressToWebP(xf.path);
-          _photos.add(
-            StagedPhotoInput(
-              clientUuid: _uuid.v4(),
-              filePath: res.filePath,
-              originalBytes: res.originalBytes,
-              compressedBytes: res.compressedBytes,
-            ),
-          );
+          await _stageSingleFile(xf.path);
         }
       }
       if (mounted) setState(() {});

@@ -31,20 +31,20 @@ def _parse_date_param(raw_date: str | None) -> datetime.date:
 
 
 def _build_daily_roster_payload(target_date: datetime.date, user: User) -> dict:
-    if user.is_technician_role:
-        members = User.objects.filter(pk=user.pk)
-    else:
-        members = User.objects.filter(
-            is_active=True,
-            is_active_field_member=True,
-        ).order_by("first_name", "last_name", "username")
+    # All authenticated users (including technicians) can view the full day's attendance roster
+    members = User.objects.filter(
+        is_active=True,
+        is_active_field_member=True,
+    ).order_by("first_name", "last_name", "username")
 
     saved_map = {
         rec.technician_id: rec
         for rec in DailyAttendance.objects.filter(
             date=target_date,
             technician__in=members,
-        ).select_related("technician", "assigned_project", "recorded_by")
+        )
+        .select_related("technician", "assigned_project", "recorded_by")
+        .prefetch_related("assigned_projects")
     }
 
     counts = {choice: 0 for choice, _ in DailyAttendance.Status.choices}
@@ -53,7 +53,12 @@ def _build_daily_roster_payload(target_date: datetime.date, user: User) -> dict:
     for member in members:
         rec = saved_map.get(member.pk)
         if rec is not None:
-            counts[rec.status] += 1
+            if rec.status in counts:
+                counts[rec.status] += 1
+            proj_list = list(rec.assigned_projects.all())
+            if not proj_list and rec.assigned_project is not None:
+                proj_list = [rec.assigned_project]
+            first_proj = proj_list[0] if proj_list else None
             rows.append(
                 {
                     "id": rec.pk,
@@ -65,13 +70,13 @@ def _build_daily_roster_payload(target_date: datetime.date, user: User) -> dict:
                     "check_in_time": rec.check_in_time.strftime("%H:%M:%S")
                     if rec.check_in_time
                     else None,
-                    "assigned_project": rec.assigned_project_id,
-                    "assigned_project_code": rec.assigned_project.code
-                    if rec.assigned_project
-                    else None,
-                    "assigned_project_title": rec.assigned_project.title
-                    if rec.assigned_project
-                    else None,
+                    "assigned_project": first_proj.pk if first_proj else None,
+                    "assigned_project_code": first_proj.code if first_proj else None,
+                    "assigned_project_title": first_proj.title if first_proj else None,
+                    "assigned_projects": [p.pk for p in proj_list],
+                    "assigned_projects_detail": [
+                        {"id": p.pk, "code": p.code, "title": p.title} for p in proj_list
+                    ],
                     "assigned_task_note": rec.assigned_task_note,
                     "notes": rec.notes,
                     "recorded_by": rec.recorded_by_id,
@@ -94,6 +99,8 @@ def _build_daily_roster_payload(target_date: datetime.date, user: User) -> dict:
                     "assigned_project": None,
                     "assigned_project_code": None,
                     "assigned_project_title": None,
+                    "assigned_projects": [],
+                    "assigned_projects_detail": [],
                     "assigned_task_note": "",
                     "notes": "",
                     "recorded_by": None,
@@ -107,13 +114,13 @@ def _build_daily_roster_payload(target_date: datetime.date, user: User) -> dict:
         "total_members": len(rows),
         "recorded_count": len(saved_map),
         "summary": {
-            "present": counts["PRESENT"],
-            "late": counts["LATE"],
-            "absent": counts["ABSENT"],
-            "leave": counts["LEAVE"],
-            "errand": counts["ERRAND"],
-            "day_off": counts["DAY_OFF"],
-            "on_duty": counts["PRESENT"] + counts["LATE"] + counts["ERRAND"],
+            "present": counts.get("PRESENT", 0),
+            "late": 0,
+            "absent": counts.get("ABSENT", 0),
+            "leave": counts.get("LEAVE", 0),
+            "errand": 0,
+            "day_off": 0,
+            "on_duty": counts.get("PRESENT", 0),
         },
         "records": rows,
     }
@@ -198,11 +205,25 @@ class AttendanceBulkUpsertView(APIView):
                     else None
                 )
 
+                proj_objs = list(item.get("assigned_projects") or [])
+                single_proj = item.get("assigned_project")
+                if not proj_objs and single_proj is not None:
+                    proj_objs = [single_proj]
+                first_proj = proj_objs[0] if proj_objs else None
+
+                absentish = item["status"] in {
+                    DailyAttendance.Status.ABSENT,
+                    DailyAttendance.Status.LEAVE,
+                }
+                if absentish:
+                    proj_objs = []
+                    first_proj = None
+
                 defaults = {
                     "status": item["status"],
-                    "check_in_time": item.get("check_in_time"),
-                    "assigned_project": item.get("assigned_project"),
-                    "assigned_task_note": item.get("assigned_task_note", ""),
+                    "check_in_time": None if absentish else item.get("check_in_time"),
+                    "assigned_project": first_proj,
+                    "assigned_task_note": "" if absentish else item.get("assigned_task_note", ""),
                     "notes": item.get("notes", ""),
                     "recorded_by": request.user,
                 }
@@ -213,6 +234,7 @@ class AttendanceBulkUpsertView(APIView):
                     if c_uuid and (uuid_owner is None or uuid_owner.pk == existing.pk):
                         existing.client_uuid = c_uuid
                     existing.save()
+                    existing.assigned_projects.set(proj_objs)
                     saved_records.append(existing)
                 elif uuid_owner is not None:
                     # Already synced by this client_uuid
@@ -224,20 +246,10 @@ class AttendanceBulkUpsertView(APIView):
                         client_uuid=c_uuid,
                         **defaults,
                     )
+                    rec.assigned_projects.set(proj_objs)
                     saved_records.append(rec)
 
         payload = _build_daily_roster_payload(target_date, request.user)
-        on_duty = payload["summary"]["on_duty"]
-        total = payload["total_members"]
-        emit_notification(
-            event_type=SystemNotification.EventType.ATTENDANCE_SAVED,
-            title_ar=f"تحديث كشف الحضور ({target_date.isoformat()})",
-            title_en=f"Attendance Saved ({target_date.isoformat()})",
-            body_ar=f"بواسطة {request.user.display_name} • {on_duty} / {total} على رأس العمل",
-            body_en=f"By {request.user.display_name} • {on_duty} / {total} on duty",
-            actor=request.user,
-            link_url=f"/attendance/?date={target_date.isoformat()}",
-        )
         return Response(
             payload,
             status=status.HTTP_200_OK,
@@ -291,7 +303,9 @@ class AttendanceMonthlyReportView(APIView):
             DailyAttendance.objects.filter(
                 date__range=(start_date, end_date),
                 technician__in=members,
-            ).select_related("assigned_project")
+            )
+            .select_related("assigned_project")
+            .prefetch_related("assigned_projects")
         )
         updates = list(
             ProjectUpdate.objects.filter(
@@ -320,10 +334,7 @@ class AttendanceMonthlyReportView(APIView):
         status_key_map = {
             DailyAttendance.Status.PRESENT: "present",
             DailyAttendance.Status.ABSENT: "absent",
-            DailyAttendance.Status.LATE: "late",
             DailyAttendance.Status.LEAVE: "leave",
-            DailyAttendance.Status.ERRAND: "errand",
-            DailyAttendance.Status.DAY_OFF: "day_off",
         }
 
         for rec in records:
@@ -336,6 +347,8 @@ class AttendanceMonthlyReportView(APIView):
             entry["total_recorded_days"] += 1
             if rec.assigned_project_id:
                 entry["project_ids"].add(rec.assigned_project_id)
+            for p in rec.assigned_projects.all():
+                entry["project_ids"].add(p.pk)
 
         for upd in updates:
             entry = by_tech.get(upd["author_id"])

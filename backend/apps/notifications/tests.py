@@ -64,17 +64,28 @@ class RealTimeNotificationsTestCase(TestCase):
         self.assertEqual(mark_resp.status_code, 200)
         self.assertEqual(mark_resp.json()["unread_count"], 0)
 
-        # Incremental since_id poll picks up only newly created events
+        # Updating/toggling a task status must NOT spam notifications
         since_id = data["latest_id"]
         task.status = Task.Status.DONE
         task.save()
         inc_resp = self.api.get(f"/api/v1/notifications/?since_id={since_id}")
         self.assertEqual(inc_resp.status_code, 200)
-        inc_data = inc_resp.json()
+        self.assertEqual(len(inc_resp.json()["results"]), 0)
+
+        # Creating a new update DOES emit a notification
+        ProjectUpdate.objects.create(
+            project=proj,
+            author=self.admin,
+            update_type=ProjectUpdate.UpdateType.PROGRESS,
+            description="Belt tension verified",
+        )
+        inc_resp2 = self.api.get(f"/api/v1/notifications/?since_id={since_id}")
+        self.assertEqual(inc_resp2.status_code, 200)
+        inc_data = inc_resp2.json()
         self.assertEqual(len(inc_data["results"]), 1)
         self.assertEqual(
             inc_data["results"][0]["event_type"],
-            SystemNotification.EventType.TASK_UPDATED,
+            SystemNotification.EventType.UPDATE_CREATED,
         )
         self.assertEqual(inc_data["unread_count"], 1)
 
