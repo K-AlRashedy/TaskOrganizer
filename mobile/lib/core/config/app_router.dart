@@ -12,8 +12,7 @@ import '../../features/projects/project_detail_screen.dart';
 import '../../features/projects/projects_list_screen.dart';
 import '../../features/reports/reports_screen.dart';
 import '../../features/settings/settings_screen.dart';
-import '../../features/tasks/my_tasks_screen.dart';
-import '../../features/tasks/side_tasks_screen.dart';
+import '../../features/tasks/tasks_hub_screen.dart';
 import '../../features/updates/update_composer_screen.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../l10n/l10n_helpers.dart';
@@ -76,6 +75,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             },
           ),
           GoRoute(
+            path: '/tasks',
+            builder: (context, state) => TasksHubScreen(
+              initialType: state.uri.queryParameters['type'] ?? 'ALL',
+            ),
+          ),
+          GoRoute(
             path: '/attendance',
             builder: (context, state) => const AttendanceScreen(),
           ),
@@ -105,11 +110,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/my-tasks',
-        builder: (context, state) => const MyTasksScreen(),
+        builder: (context, state) => const TasksHubScreen(initialType: 'ALL'),
       ),
       GoRoute(
         path: '/side-tasks',
-        builder: (context, state) => const SideTasksScreen(),
+        builder: (context, state) => const TasksHubScreen(initialType: 'SIDE'),
       ),
       GoRoute(
         path: '/updates/new',
@@ -142,9 +147,10 @@ class _MainShellScaffold extends ConsumerWidget {
   int _selectedIndex() {
     if (location.startsWith('/projects')) return 1;
     if (location.startsWith('/chat')) return 2;
-    if (location.startsWith('/attendance')) return 3;
+    if (location.startsWith('/tasks')) return 3;
     if (location.startsWith('/reports')) return 4;
     if (location.startsWith('/settings')) return 5;
+    if (location.startsWith('/attendance')) return 6;
     return 0;
   }
 
@@ -160,13 +166,16 @@ class _MainShellScaffold extends ConsumerWidget {
         context.go('/chat');
         break;
       case 3:
-        context.go('/attendance');
+        context.go('/tasks');
         break;
       case 4:
         context.go('/reports');
         break;
       case 5:
         context.go('/settings');
+        break;
+      case 6:
+        context.go('/attendance');
         break;
     }
   }
@@ -208,6 +217,13 @@ class _MainShellScaffold extends ConsumerWidget {
         ),
         (
           index: 3,
+          label: isArabic ? 'المهام' : 'Tasks',
+          icon: Icons.checklist_outlined,
+          activeIcon: Icons.checklist_rounded,
+          badge: 0,
+        ),
+        (
+          index: 6,
           label: l10n.navAttendance,
           icon: Icons.fact_check_outlined,
           activeIcon: Icons.fact_check_rounded,
@@ -593,7 +609,7 @@ class _MainShellScaffold extends ConsumerWidget {
               dashboardLabel: l10n.navDashboard,
               projectsLabel: l10n.navProjects,
               chatLabel: chatLabel,
-              attendanceLabel: l10n.navAttendance,
+              attendanceLabel: isArabic ? 'المهام' : 'Tasks',
               reportsLabel: l10n.navReports,
             ),
     );
@@ -786,8 +802,8 @@ class MobileFiveTabBottomDock extends StatelessWidget {
 
               Expanded(
                 child: _DockNavItem(
-                  icon: Icons.fact_check_outlined,
-                  activeIcon: Icons.fact_check_rounded,
+                  icon: Icons.checklist_outlined,
+                  activeIcon: Icons.checklist_rounded,
                   label: attendanceLabel,
                   active: selectedIndex == 3,
                   onTap: () => onSelect(3),

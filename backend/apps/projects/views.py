@@ -300,10 +300,14 @@ class TaskViewSet(viewsets.ModelViewSet):
         )
         mine = (self.request.query_params.get("mine") or "").strip().lower()
         if mine in {"1", "true", "yes"}:
-            qs = qs.filter(assigned_to=self.request.user)
+            qs = qs.filter(
+                Q(assigned_to=self.request.user) | Q(created_by=self.request.user)
+            )
         assignee = (self.request.query_params.get("assignee") or "").strip()
         if assignee.isdigit():
-            qs = qs.filter(assigned_to__id=int(assignee))
+            qs = qs.filter(
+                Q(assigned_to__id=int(assignee)) | Q(created_by_id=int(assignee))
+            )
         return qs.distinct()
 
     def create(self, request, *args, **kwargs):

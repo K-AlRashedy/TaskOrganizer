@@ -16,6 +16,7 @@ import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
 import '../../core/widgets/ui_kit.dart';
 import '../projects/projects_provider.dart';
+import 'burst_camera_screen.dart';
 
 class UpdateComposerScreen extends ConsumerStatefulWidget {
   const UpdateComposerScreen({
@@ -86,18 +87,34 @@ class _UpdateComposerScreenState extends ConsumerState<UpdateComposerScreen> {
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
+    if (source == ImageSource.camera) {
+      final paths = await Navigator.of(context).push<List<String>>(
+        MaterialPageRoute(builder: (_) => const BurstCameraScreen()),
+      );
+      if (paths == null || paths.isEmpty || !mounted) return;
+      setState(() => _compressing = true);
+      try {
+        for (final path in paths) {
+          await _stageSingleFile(path);
+        }
+        if (mounted) setState(() {});
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(AppLocalizations.of(context)!.errorGeneric)),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _compressing = false);
+      }
+      return;
+    }
+
     setState(() => _compressing = true);
     try {
-      if (source == ImageSource.gallery) {
-        final pickedList = await _picker.pickMultiImage();
-        for (final xf in pickedList) {
-          await _stageSingleFile(xf.path);
-        }
-      } else {
-        final xf = await _picker.pickImage(source: ImageSource.camera);
-        if (xf != null) {
-          await _stageSingleFile(xf.path);
-        }
+      final pickedList = await _picker.pickMultiImage();
+      for (final xf in pickedList) {
+        await _stageSingleFile(xf.path);
       }
       if (mounted) setState(() {});
     } catch (_) {

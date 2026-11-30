@@ -438,6 +438,7 @@ class SideTaskSerializer(serializers.ModelSerializer):
             "what_happened",
             "status",
             "priority",
+            "progress_percent",
             "created_by",
             "created_by_detail",
             "assigned_to",

@@ -946,6 +946,7 @@ class SideTaskModel {
     this.whatHappened = '',
     required this.status,
     required this.priority,
+    this.progressPercent = 0,
     this.createdBy,
     this.assignedTo = const [],
     this.completedBy,
@@ -962,6 +963,7 @@ class SideTaskModel {
   final String whatHappened;
   final String status;
   final String priority;
+  final int progressPercent;
   final UserModel? createdBy;
   final List<UserModel> assignedTo;
   final UserModel? completedBy;
@@ -983,6 +985,7 @@ class SideTaskModel {
       whatHappened: (json['what_happened'] ?? '').toString(),
       status: (json['status'] ?? 'TODO').toString(),
       priority: (json['priority'] ?? 'MEDIUM').toString(),
+      progressPercent: (json['progress_percent'] as num?)?.toInt() ?? 0,
       createdBy: json['created_by_detail'] is Map<String, dynamic>
           ? UserModel.fromJson(json['created_by_detail'] as Map<String, dynamic>)
           : null,

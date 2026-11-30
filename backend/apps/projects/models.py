@@ -437,6 +437,10 @@ class SideTask(models.Model):
         default=Priority.MEDIUM,
         db_index=True,
     )
+    progress_percent = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -478,9 +482,18 @@ class SideTask(models.Model):
         return f"{prefix}{max_seq + 1:03d}"
 
     def save(self, *args, **kwargs):
-        if self.status == self.Status.DONE and self.completed_at is None:
-            self.completed_at = timezone.now()
+        if self.progress_percent >= 100 and self.status not in {
+            self.Status.DONE,
+            self.Status.CANCELLED,
+        }:
+            self.status = self.Status.DONE
+        if self.status == self.Status.DONE:
+            self.progress_percent = 100
+            if self.completed_at is None:
+                self.completed_at = timezone.now()
         elif self.status != self.Status.DONE:
+            if self.progress_percent >= 100:
+                self.progress_percent = 0
             if self.completed_at is not None:
                 self.completed_at = None
             if self.completed_by_id is not None:

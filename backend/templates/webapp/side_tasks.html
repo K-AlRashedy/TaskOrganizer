@@ -62,6 +62,7 @@
             <span class="px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold tabular-nums">{{ st.code }}</span>
             {% status_pill 'task_status' st.status %}
             {% status_pill 'priority' st.priority %}
+            <span class="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[11px] font-bold tabular-nums">{{ st.progress_percent }}%</span>
             {% if st.due_date %}
             <span class="text-[11px] text-slate-500 tabular-nums inline-flex items-center gap-1"><i data-lucide="calendar" class="w-3 h-3"></i>{{ st.due_date|date:"Y-m-d" }}</span>
             {% endif %}

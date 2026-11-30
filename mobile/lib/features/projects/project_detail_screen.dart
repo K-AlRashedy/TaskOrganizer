@@ -746,9 +746,17 @@ class _TasksTab extends ConsumerWidget {
     WidgetRef ref,
   ) async {
     final l10n = AppLocalizations.of(context)!;
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
     final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
     String stage = 'INSTALLATION';
     int weight = 2;
+    final selectedAssignees = <int>{};
+    List<UserModel> teamUsers = [];
+    try {
+      teamUsers = await ref.read(teamUsersProvider.future);
+    } catch (_) {}
+    if (!context.mounted) return;
 
     final saved = await showModalBottomSheet<bool>(
       context: context,
@@ -786,6 +794,16 @@ class _TasksTab extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: isAr
+                        ? 'المطلوب تنفيذه / التفاصيل (اختياري)'
+                        : 'Description / Instructions (optional)',
+                  ),
+                ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: stage,
                   decoration: InputDecoration(labelText: l10n.taskStageLabel),
@@ -797,6 +815,37 @@ class _TasksTab extends ConsumerWidget {
                       .toList(),
                   onChanged: (v) => setModalState(() => stage = v!),
                 ),
+                if (teamUsers.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    isAr
+                        ? 'مين اللي هيقوم بالتاسك (المكلفين):'
+                        : 'Assign to team members:',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: teamUsers.map((u) {
+                      final isSel = selectedAssignees.contains(u.id);
+                      return FilterChip(
+                        label: Text(u.displayName),
+                        selected: isSel,
+                        onSelected: (v) => setModalState(() {
+                          if (v) {
+                            selectedAssignees.add(u.id);
+                          } else {
+                            selectedAssignees.remove(u.id);
+                          }
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -850,8 +899,10 @@ class _TasksTab extends ConsumerWidget {
       final online = await ref.read(projectsRepositoryProvider).createTask(
             projectId: bundle.project.id,
             title: titleCtrl.text,
+            description: descCtrl.text,
             stage: stage,
             weight: weight,
+            assignedToIds: selectedAssignees.toList(),
           );
       ref.invalidate(projectDetailProvider(bundle.project.id));
       ref.invalidate(projectsListProvider);
@@ -862,6 +913,7 @@ class _TasksTab extends ConsumerWidget {
       }
     }
     titleCtrl.dispose();
+    descCtrl.dispose();
   }
 
   @override
@@ -1135,6 +1187,113 @@ class _TasksTab extends ConsumerWidget {
                                         ],
                                       ),
                                     ),
+                                    if ((user?.canManageProjects ?? false) &&
+                                        task.id > 0)
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.person_add_alt_1_outlined,
+                                          size: 19,
+                                        ),
+                                        tooltip: isAr
+                                            ? 'تعيين فنيين للتاسك'
+                                            : 'Assign members',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () async {
+                                          final users = await ref.read(
+                                            teamUsersProvider.future,
+                                          );
+                                          if (!context.mounted) return;
+                                          final selected = task.assignedTo
+                                              .map((u) => u.id)
+                                              .toSet();
+                                          final ok =
+                                              await showModalBottomSheet<bool>(
+                                            context: context,
+                                            useSafeArea: true,
+                                            builder: (ctx) => StatefulBuilder(
+                                              builder: (ctx, setS) => Padding(
+                                                padding:
+                                                    const EdgeInsets.fromLTRB(
+                                                  20,
+                                                  14,
+                                                  20,
+                                                  24,
+                                                ),
+                                                child: Column(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.stretch,
+                                                  children: [
+                                                    const Center(
+                                                      child: SheetHandle(),
+                                                    ),
+                                                    const SizedBox(height: 12),
+                                                    Text(
+                                                      isAr
+                                                          ? 'تعيين المكلفين بالتاسك'
+                                                          : 'Assign Team Members',
+                                                      style: const TextStyle(
+                                                        fontSize: 16,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 12),
+                                                    Wrap(
+                                                      spacing: 6,
+                                                      runSpacing: 6,
+                                                      children: users.map((u) {
+                                                        return FilterChip(
+                                                          label: Text(
+                                                            u.displayName,
+                                                          ),
+                                                          selected: selected
+                                                              .contains(u.id),
+                                                          onSelected: (v) =>
+                                                              setS(() {
+                                                            if (v) {
+                                                              selected
+                                                                  .add(u.id);
+                                                            } else {
+                                                              selected
+                                                                  .remove(u.id);
+                                                            }
+                                                          }),
+                                                        );
+                                                      }).toList(),
+                                                    ),
+                                                    const SizedBox(height: 16),
+                                                    FilledButton(
+                                                      onPressed: () =>
+                                                          Navigator.pop(
+                                                        ctx,
+                                                        true,
+                                                      ),
+                                                      child: Text(l10n.save),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                          if (ok == true) {
+                                            await ref
+                                                .read(
+                                                  projectsRepositoryProvider,
+                                                )
+                                                .assignTaskMembers(
+                                                  task.id,
+                                                  selected.toList(),
+                                                );
+                                            ref.invalidate(
+                                              projectDetailProvider(
+                                                bundle.project.id,
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      ),
                                   ],
                                 ),
                               ),

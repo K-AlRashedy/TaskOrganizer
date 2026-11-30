@@ -309,19 +309,23 @@ class ProjectsRepository {
   Future<bool> createTask({
     required int projectId,
     required String title,
+    String description = '',
     required String stage,
     int weight = 1,
     String? dueDate,
+    List<int> assignedToIds = const [],
   }) async {
     final clientUuid = _uuid.v4();
     final payload = <String, dynamic>{
       'client_uuid': clientUuid,
       'project': projectId,
       'title': title.trim(),
+      if (description.trim().isNotEmpty) 'description': description.trim(),
       'stage': stage,
       'status': 'TODO',
       'weight': weight,
       if (dueDate != null && dueDate.isNotEmpty) 'due_date': dueDate,
+      if (assignedToIds.isNotEmpty) 'assigned_to': assignedToIds,
     };
 
     if (_conn.isOnline) {
@@ -610,10 +614,28 @@ class ProjectsRepository {
     await _db.deleteCachedUpdateByServerId(updateId);
   }
 
-  Future<List<TaskModel>> fetchMyTasks({int? assigneeId}) async {
-    final query = assigneeId != null
-        ? <String, dynamic>{'assignee': assigneeId}
-        : <String, dynamic>{'mine': 1};
+  Future<void> assignTaskMembers(int taskId, List<int> assignedToIds) async {
+    final resp = await _api.dio.patch<Map<String, dynamic>>(
+      '/tasks/$taskId/',
+      data: {'assigned_to': assignedToIds},
+    );
+    if (resp.data != null) {
+      await _db.upsertTask(
+        TaskModel.fromJson(resp.data!, syncStatus: 'SYNCED'),
+      );
+    }
+  }
+
+  Future<List<TaskModel>> fetchMyTasks({
+    int? assigneeId,
+    bool allForSupervisor = false,
+  }) async {
+    final query = <String, dynamic>{'page_size': 200};
+    if (assigneeId != null) {
+      query['assignee'] = assigneeId;
+    } else if (!allForSupervisor) {
+      query['mine'] = 1;
+    }
     final resp = await _api.dio.get('/tasks/', queryParameters: query);
     return _extractList(resp.data).map(TaskModel.fromJson).toList();
   }
@@ -746,6 +768,34 @@ final myTasksProvider =
   return ref
       .read(projectsRepositoryProvider)
       .fetchMyTasks(assigneeId: assigneeId);
+});
+
+final allTasksForHubProvider = FutureProvider.family<
+    ({List<TaskModel> projectTasks, List<SideTaskModel> sideTasks}),
+    ({int? assigneeId, bool allForSupervisor})>((ref, params) async {
+  final repo = ref.read(projectsRepositoryProvider);
+  final results = await Future.wait([
+    repo.fetchMyTasks(
+      assigneeId: params.assigneeId,
+      allForSupervisor: params.allForSupervisor,
+    ),
+    repo.fetchSideTasks(
+      mine: !params.allForSupervisor && params.assigneeId == null,
+    ),
+  ]);
+  final projTasks = results[0] as List<TaskModel>;
+  var sideTasks = results[1] as List<SideTaskModel>;
+  if (params.assigneeId != null) {
+    final targetId = params.assigneeId!;
+    sideTasks = sideTasks
+        .where(
+          (s) =>
+              s.assignedTo.any((u) => u.id == targetId) ||
+              s.createdBy?.id == targetId,
+        )
+        .toList();
+  }
+  return (projectTasks: projTasks, sideTasks: sideTasks);
 });
 
 final sideTasksProvider = FutureProvider<List<SideTaskModel>>((ref) async {

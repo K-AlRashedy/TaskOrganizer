@@ -1783,6 +1783,8 @@ def side_task_edit_view(request, side_task_id: int):
             st.completed_by = None
     if request.POST.get("priority") in dict(SideTask.Priority.choices):
         st.priority = request.POST["priority"]
+    if (request.POST.get("progress_percent") or "").isdigit():
+        st.progress_percent = max(0, min(100, int(request.POST["progress_percent"])))
     st.save()
     if "assigned_to" in request.POST:
         assignee_ids = [
