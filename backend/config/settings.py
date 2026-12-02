@@ -5,18 +5,24 @@ with local LAN and Tailscale Funnel HTTPS reverse-proxy support.
 """
 import mimetypes
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
-# Ensure Windows static/media serving uses proper ES module & WASM MIME types
+# Ensure Windows static/media serving uses proper ES module, WASM & SVG MIME types
 mimetypes.add_type("text/javascript", ".js", True)
 mimetypes.add_type("text/javascript", ".mjs", True)
 mimetypes.add_type("application/wasm", ".wasm", True)
+mimetypes.add_type("image/svg+xml", ".svg", True)
 
 import dj_database_url
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+_OPENSW_DIR = str(BASE_DIR / "third_party" / "opensw")
+if _OPENSW_DIR not in sys.path:
+    sys.path.insert(0, _OPENSW_DIR)
 
 # Load environment variables from backend/.env if present
 load_dotenv(BASE_DIR / ".env")

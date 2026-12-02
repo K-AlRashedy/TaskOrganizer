@@ -113,7 +113,20 @@ def dwg_to_dxf(dwg_path: str | Path, out_dir: str | Path) -> tuple[Path, str]:
             shutil.move(str(candidate), str(out_dxf))
             return out_dxf, "\n".join(logs)
 
+    # Tier 3: Built-in pure-Rust/Python ezdwg decoder (no AutoCAD or ODA required)
+    try:
+        import ezdwg
+
+        logs.append(f"Running built-in ezdwg fallback on {dwg.name}")
+        ezdwg.to_dxf(str(dwg), str(out_dxf))
+        if out_dxf.exists() and out_dxf.stat().st_size > 0:
+            logs.append(f"ezdwg exported DWG to DXF ({out_dxf.stat().st_size} bytes).")
+            return out_dxf, "\n".join(logs)
+        logs.append("ezdwg finished but produced an empty DXF output.")
+    except Exception as exc:
+        logs.append(f"ezdwg fallback failed: {exc}")
+
     raise RuntimeError(
         "Failed to convert DWG to DXF. "
-        + (f"Log:\n" + "\n".join(logs) if logs else "Neither accoreconsole.exe nor ODAFileConverter.exe was found.")
+        + (f"Log:\n" + "\n".join(logs) if logs else "Neither accoreconsole.exe, ODAFileConverter.exe, nor ezdwg succeeded.")
     )

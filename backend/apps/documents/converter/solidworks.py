@@ -202,15 +202,12 @@ def export_solidworks(
     src_path: str | Path, out_dir: str | Path
 ) -> tuple[Path, str, str]:
     """
-    Export a SolidWorks file (.SLDPRT, .SLDASM, .SLDDRW) using SolidWorks COM.
+    Export a SolidWorks file (.SLDPRT, .SLDASM, .SLDDRW) using SolidWorks COM
+    when available, automatically falling back to pure-Python OpenSW when COM
+    is unavailable or disabled (for example on servers without SolidWorks).
     Returns (out_path, viewable_format, log_text).
     """
-    if os.name != "nt":
-        raise RuntimeError("SolidWorks COM conversion is only supported on Windows.")
-    if not getattr(settings, "SOLIDWORKS_ENABLED", True):
-        raise RuntimeError("SolidWorks COM conversion is disabled in settings.")
-
-    import pythoncom
+    from .opensw_fallback import export_solidworks_opensw
 
     src = Path(src_path).resolve()
     dest = Path(out_dir).resolve()
@@ -219,6 +216,21 @@ def export_solidworks(
     doc_type_map = {"sldprt": 1, "sldasm": 2, "slddrw": 3}
     if ext not in doc_type_map:
         raise ValueError(f"Unsupported SolidWorks extension: .{ext}")
+
+    if os.name != "nt":
+        return export_solidworks_opensw(
+            src,
+            dest,
+            prefix_logs=[f"SolidWorks COM skipped on non-Windows host ({os.name})."],
+        )
+    if not getattr(settings, "SOLIDWORKS_ENABLED", True):
+        return export_solidworks_opensw(
+            src,
+            dest,
+            prefix_logs=["SolidWorks COM is disabled in settings (SOLIDWORKS_ENABLED=False)."],
+        )
+
+    import pythoncom
 
     timeout = int(getattr(settings, "CAD_CONVERSION_TIMEOUT_SEC", 600))
     logs: list[str] = [f"Converting SolidWorks file: {src.name}"]
@@ -235,6 +247,7 @@ def export_solidworks(
 
     model = None
     sw = None
+    com_failed_exc: Exception | None = None
     try:
         sw = _get_sw_app(logs)
         doc_type = doc_type_map[ext]
@@ -283,6 +296,9 @@ def export_solidworks(
         raise RuntimeError(
             "Failed to export SolidWorks 3D model to GLB, STEP, or STL.\n" + "\n".join(logs)
         )
+    except Exception as exc:
+        com_failed_exc = exc
+        logs.append(f"SolidWorks COM unavailable/failed ({exc}); trying pure-Python OpenSW fallback.")
     finally:
         timer.cancel()
         if sw is not None:
@@ -299,3 +315,7 @@ def export_solidworks(
             pythoncom.CoUninitialize()
         except Exception:
             pass
+
+    if com_failed_exc is not None:
+        return export_solidworks_opensw(src, dest, prefix_logs=logs)
+    raise RuntimeError("SolidWorks export ended unexpectedly.")

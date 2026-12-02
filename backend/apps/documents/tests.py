@@ -406,3 +406,93 @@ class DesignDocumentsTestSuite(APITestCase):
             self.assertIn("DIMS", layer_names)
             self.assertGreater(len(model_sheet["entities"]), 2)
             self.assertIn("CAD2D JSON", log)
+
+    def test_solidworks_com_invalid_class_string_falls_back_to_opensw(self):
+        from apps.documents.converter.solidworks import export_solidworks
+
+        with tempfile.TemporaryDirectory() as td:
+            src_part = Path(td) / "bracket.SLDPRT"
+            src_part.write_bytes(b"mock-sldprt")
+            out_dir = Path(td) / "out"
+
+            def _fake_opensw(src_path, dest_dir, *, prefix_logs=None):
+                dest_dir = Path(dest_dir)
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                step_file = dest_dir / f"{Path(src_path).stem}.step"
+                step_file.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="ascii")
+                logs = list(prefix_logs or []) + ["OpenSW exported part to STEP."]
+                return step_file, "STEP", "\n".join(logs)
+
+            # Case 1: COM raises (-2147221005, 'Invalid class string', None, None)
+            with (
+                override_settings(SOLIDWORKS_ENABLED=True),
+                patch(
+                    "apps.documents.converter.solidworks._get_sw_app",
+                    side_effect=RuntimeError("(-2147221005, 'Invalid class string', None, None)"),
+                ),
+                patch(
+                    "apps.documents.converter.opensw_fallback.export_solidworks_opensw",
+                    side_effect=_fake_opensw,
+                ) as mock_opensw,
+            ):
+                out_path, fmt, log = export_solidworks(src_part, out_dir)
+                self.assertEqual(fmt, "STEP")
+                self.assertTrue(out_path.exists())
+                self.assertIn("Invalid class string", log)
+                mock_opensw.assert_called_once()
+
+            # Case 2: SOLIDWORKS_ENABLED=False skips COM directly
+            with (
+                override_settings(SOLIDWORKS_ENABLED=False),
+                patch(
+                    "apps.documents.converter.opensw_fallback.export_solidworks_opensw",
+                    side_effect=_fake_opensw,
+                ) as mock_opensw_disabled,
+            ):
+                out_path, fmt, log = export_solidworks(src_part, out_dir)
+                self.assertEqual(fmt, "STEP")
+                self.assertIn("SOLIDWORKS_ENABLED=False", log)
+                mock_opensw_disabled.assert_called_once()
+
+    def test_vendored_opensw_importable_and_svg_helpers(self):
+        from apps.documents.converter.opensw_fallback import _combine_sheet_svgs, _enhance_svg_backdrop
+        from sldprt.assembly import read_assembly, to_stl
+        from sldprt.drawing import read_drawing, to_svg
+        from sldprt.load import load_model
+        from sldprt.step import write_step
+        from sldprt.step_assembly import write_step_assembly
+
+        self.assertTrue(all([load_model, write_step, read_assembly, to_stl, write_step_assembly, read_drawing, to_svg]))
+        single = _enhance_svg_backdrop(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><line x1="0" y1="0" x2="10" y2="10"/></svg>'
+        )
+        self.assertIn('fill="#ffffff"', single)
+        combined = _combine_sheet_svgs([single, single])
+        self.assertIn('data-sheet-index="0"', combined)
+        self.assertIn('data-sheet-index="1"', combined)
+
+    def test_dwg_tier3_ezdwg_fallback_when_autocad_and_oda_absent(self):
+        from apps.documents.converter.queue import convert_local_file
+
+        def _fake_ezdwg_to_dxf(dwg_in, dxf_out):
+            doc = ezdxf.new("R2018")
+            doc.modelspace().add_line((0, 0), (50, 25))
+            doc.saveas(dxf_out)
+
+        with tempfile.TemporaryDirectory() as td:
+            src_dwg = Path(td) / "no_autocad_part.dwg"
+            src_dwg.write_bytes(b"AC1032-placeholder")
+            out_dir = Path(td) / "out"
+
+            with (
+                override_settings(ACCORECONSOLE_PATH="", ODA_CONVERTER_PATH=""),
+                patch("ezdwg.to_dxf", side_effect=_fake_ezdwg_to_dxf) as mock_to_dxf,
+            ):
+                out_path, fmt, log = convert_local_file(src_dwg, out_dir)
+                mock_to_dxf.assert_called_once()
+                self.assertEqual(fmt, "CAD2D_JSON")
+                self.assertTrue(out_path.exists())
+                self.assertIn("ezdwg", log)
+                payload = json.loads(out_path.read_text(encoding="utf-8"))
+                self.assertEqual(payload["version"], 1)
+                self.assertGreaterEqual(len(payload["sheets"][0]["entities"]), 1)
