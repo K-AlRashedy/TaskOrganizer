@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import document_views, views
 
 urlpatterns = [
     # Smart Root Entry & Session Auth
@@ -12,6 +12,11 @@ urlpatterns = [
     path("dashboard/", views.dashboard_view, name="web-dashboard"),
     path("projects/", views.projects_hub_view, name="web-projects"),
     path("projects/<int:project_id>/", views.project_detail_view, name="web-project-detail"),
+    path(
+        "projects/<int:project_id>/documents/<int:doc_id>/",
+        document_views.document_viewer_view,
+        name="web-document-viewer",
+    ),
     path("projects/<int:project_id>/edit/", views.project_edit_view, name="web-project-edit"),
     path("projects/<int:project_id>/delete/", views.project_delete_view, name="web-project-delete"),
     path(

@@ -3,9 +3,15 @@ Django settings for Industrial Projects & Maintenance Management System.
 Configured for 100% free self-hosted Windows Server deployment (Waitress + NSSM)
 with local LAN and Tailscale Funnel HTTPS reverse-proxy support.
 """
+import mimetypes
 import os
 from datetime import timedelta
 from pathlib import Path
+
+# Ensure Windows static/media serving uses proper ES module & WASM MIME types
+mimetypes.add_type("text/javascript", ".js", True)
+mimetypes.add_type("text/javascript", ".mjs", True)
+mimetypes.add_type("application/wasm", ".wasm", True)
 
 import dj_database_url
 from dotenv import load_dotenv
@@ -96,6 +102,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.chat",
     "apps.reports",
+    "apps.documents",
     "apps.webapp",
 ]
 
@@ -249,6 +256,21 @@ TELEGRAM_GROUP_CHAT_ID = os.getenv("TELEGRAM_GROUP_CHAT_ID", "").strip()
 
 # Fonts directory for ReportLab RTL Arabic PDF generation
 FONTS_DIR = BASE_DIR / "assets" / "fonts"
+
+# CAD Auto-Conversion & Design Documents
+CAD_CONVERTER_ENABLED = _env_bool("CAD_CONVERTER_ENABLED", default=True)
+CAD_CONVERTER_INPROCESS = _env_bool("CAD_CONVERTER_INPROCESS", default=True)
+SOLIDWORKS_ENABLED = _env_bool("SOLIDWORKS_ENABLED", default=True)
+ACCORECONSOLE_PATH = os.getenv(
+    "ACCORECONSOLE_PATH",
+    r"C:\Program Files\Autodesk\AutoCAD 2027\accoreconsole.exe",
+)
+ODA_CONVERTER_PATH = os.getenv(
+    "ODA_CONVERTER_PATH",
+    r"C:\Program Files\ODA\ODAFileConverter\ODAFileConverter.exe",
+)
+CAD_CONVERSION_TIMEOUT_SEC = int(os.getenv("CAD_CONVERSION_TIMEOUT_SEC", "600"))
+DOCUMENT_MAX_UPLOAD_MB = int(os.getenv("DOCUMENT_MAX_UPLOAD_MB", "1024"))
 
 # Django Unfold — Modern Clean Blue Industrial Theme
 UNFOLD = {

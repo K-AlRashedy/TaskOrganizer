@@ -1,0 +1,658 @@
+{% extends "base.html" %}
+{% load static webapp_tags %}
+
+{% block title %}{{ doc.doc_code }} — {{ doc.title }}{% endblock %}
+
+{% block shell %}
+<style>
+  .cad-pin-badge {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 9999px;
+    border: 2px solid #ffffff;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
+    cursor: pointer;
+    pointer-events: auto;
+    user-select: none;
+    transition: transform 0.12s ease;
+  }
+  .cad-pin-badge:hover {
+    filter: brightness(1.1);
+  }
+</style>
+
+<div x-data="cadReviewStudio()" class="h-screen w-screen flex flex-col overflow-hidden bg-slate-100 dark:bg-[#090D16] text-slate-900 dark:text-slate-100">
+  <!-- Toast notification -->
+  <div
+    x-cloak
+    x-show="toastMsg"
+    x-transition
+    class="fixed top-16 end-5 z-[90] px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold text-white flex items-center gap-2"
+    :class="toastLevel === 'error' ? 'bg-rose-600' : 'bg-emerald-600'"
+  >
+    <span x-text="toastMsg"></span>
+  </div>
+
+  <!-- Top QA & Document Bar -->
+  <header class="shrink-0 h-14 bg-white dark:bg-[#111827] border-b border-slate-200 dark:border-slate-800 px-3 lg:px-5 flex items-center justify-between gap-3 z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <a
+        x-show="!cfg.embedMode"
+        :href="cfg.urls.backToProject"
+        class="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+      >
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5 rtl:rotate-180"></i>
+        <span class="hidden sm:inline">{{ t.doc_back_to_project }}</span>
+      </a>
+
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200" x-text="doc.doc_code"></span>
+          <h1 class="text-sm font-bold truncate" x-text="doc.title"></h1>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Version Selector & QA Pill -->
+    <div class="flex items-center gap-2 shrink-0">
+      <select
+        :value="selectedVersionNumber"
+        @change="selectVersion($event.target.value)"
+        class="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold"
+      >
+        <template x-for="v in versions" :key="v.id">
+          <option :value="v.version_number" x-text="v.label + ' — ' + v.qa_status"></option>
+        </template>
+      </select>
+
+      <span
+        x-show="selectedVersion"
+        class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold"
+        :class="{
+          'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300': selectedVersion && selectedVersion.qa_status === 'APPROVED',
+          'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300': selectedVersion && selectedVersion.qa_status === 'PENDING_REVIEW',
+          'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300': selectedVersion && selectedVersion.qa_status === 'REJECTED',
+          'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300': selectedVersion && selectedVersion.qa_status === 'SUPERSEDED'
+        }"
+        x-text="selectedVersion ? selectedVersion.qa_status : ''"
+      ></span>
+    </div>
+
+    <!-- Right Actions: Download Original, Upload Version, QA Approve/Reject -->
+    <div class="flex items-center gap-2 shrink-0">
+      <a
+        x-show="selectedVersion"
+        :href="selectedVersion ? selectedVersion.download_url : '#'"
+        class="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+      >
+        <i data-lucide="download" class="w-3.5 h-3.5 text-[#2563EB]"></i>
+        <span class="hidden xl:inline">{{ t.doc_download_original }}</span>
+        <span class="font-mono text-[10px] uppercase opacity-75" x-text="selectedVersion ? ('.' + selectedVersion.original_ext) : ''"></span>
+      </a>
+
+      <button
+        x-show="cfg.permissions.canUpload"
+        type="button"
+        @click="uploadModalOpen = true"
+        class="h-8 px-3 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+      >
+        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+        <span class="hidden lg:inline">{{ t.doc_upload_version }}</span>
+      </button>
+
+      <!-- Manager / Admin QA Controls -->
+      <template x-if="cfg.permissions.canReview && selectedVersion && isLatestSelected && selectedVersion.qa_status === 'PENDING_REVIEW'">
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            @click="openReviewModal('REJECT')"
+            class="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">{{ t.qa_request_changes }}</span>
+          </button>
+          <button
+            type="button"
+            :disabled="!canApproveNow"
+            :title="!canApproveNow ? '{{ t.qa_approve_blocked_open_cr|escapejs }}' : ''"
+            @click="openReviewModal('APPROVE')"
+            class="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">{{ t.qa_approve }}</span>
+          </button>
+        </div>
+      </template>
+
+      <button type="button" @click="toggleTheme()" class="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800">
+        <i data-lucide="sun-moon" class="w-4 h-4"></i>
+      </button>
+
+      <button type="button" @click="sidebarOpen = !sidebarOpen" class="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
+        <i data-lucide="panel-right" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- QA Status Banner -->
+  <div
+    x-show="selectedVersion"
+    class="shrink-0 px-4 py-1.5 text-center text-xs font-bold tracking-wide flex items-center justify-center gap-2"
+    :class="{
+      'bg-emerald-600 text-white': selectedVersion && selectedVersion.qa_status === 'APPROVED',
+      'bg-amber-400 text-slate-950': selectedVersion && selectedVersion.qa_status === 'PENDING_REVIEW',
+      'bg-rose-600 text-white': selectedVersion && selectedVersion.qa_status === 'REJECTED',
+      'bg-slate-700 text-slate-100': selectedVersion && selectedVersion.qa_status === 'SUPERSEDED'
+    }"
+  >
+    <span x-show="selectedVersion && selectedVersion.qa_status === 'APPROVED'">{{ t.qa_banner_approved }}</span>
+    <span x-show="selectedVersion && selectedVersion.qa_status === 'PENDING_REVIEW'">{{ t.qa_banner_not_approved }}</span>
+    <span x-show="selectedVersion && selectedVersion.qa_status === 'REJECTED'">{{ t.qa_banner_rejected }}</span>
+    <span x-show="selectedVersion && selectedVersion.qa_status === 'SUPERSEDED'">{{ t.qa_banner_superseded }}</span>
+    <span x-show="selectedVersion && selectedVersion.review_note" class="font-normal opacity-90" x-text="'— ' + selectedVersion.review_note"></span>
+  </div>
+
+  <!-- Main Split Workspace -->
+  <div class="flex-1 flex min-h-0 relative">
+    <!-- Center Interactive CAD Canvas -->
+    <main class="flex-1 relative min-w-0 flex flex-col overflow-hidden">
+      <!-- Conversion Pending / Failed / Not Supported States -->
+      <template x-if="selectedVersion && (selectedVersion.conversion_status === 'PENDING' || selectedVersion.conversion_status === 'PROCESSING')">
+        <div class="flex-1 flex flex-col items-center justify-center p-8 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-blue-500/10 text-[#2563EB] flex items-center justify-center mb-4 animate-pulse">
+            <i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i>
+          </div>
+          <h2 class="text-base font-bold mb-1">{{ t.viewer_preparing }}</h2>
+          <p class="text-xs text-slate-500 max-w-md">{{ t.viewer_preparing_sub }}</p>
+        </div>
+      </template>
+
+      <template x-if="selectedVersion && selectedVersion.conversion_status === 'FAILED'">
+        <div class="flex-1 flex flex-col items-center justify-center p-8 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center mb-4">
+            <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+          </div>
+          <h2 class="text-base font-bold mb-2">{{ t.viewer_failed }}</h2>
+          <pre class="max-w-xl max-h-48 overflow-auto text-start text-[11px] font-mono bg-slate-900 text-slate-200 p-4 rounded-xl mb-4" x-text="selectedVersion.conversion_log || 'No log details'"></pre>
+          <div class="flex items-center gap-2">
+            <button x-show="cfg.permissions.canUpload" type="button" @click="retryConversion()" class="h-9 px-4 rounded-xl bg-[#2563EB] text-white text-xs font-semibold">
+              {{ t.viewer_retry }}
+            </button>
+            <a :href="selectedVersion.download_url" class="h-9 px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold inline-flex items-center">
+              {{ t.doc_download_original }}
+            </a>
+          </div>
+        </div>
+      </template>
+
+      <template x-if="selectedVersion && selectedVersion.conversion_status === 'NOT_SUPPORTED'">
+        <div class="flex-1 flex flex-col items-center justify-center p-8 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-500 flex items-center justify-center mb-4">
+            <i data-lucide="file-archive" class="w-6 h-6"></i>
+          </div>
+          <p class="text-sm font-semibold max-w-md mb-4">{{ t.viewer_not_supported }}</p>
+          <a :href="selectedVersion.download_url" class="h-9 px-4 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center gap-2">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>{{ t.doc_download_original }}</span>
+          </a>
+        </div>
+      </template>
+
+      <!-- Active Viewer Container -->
+      <div
+        x-show="selectedVersion && selectedVersion.conversion_status === 'READY'"
+        class="flex-1 relative overflow-hidden"
+      >
+        <div id="cad-stage" class="absolute inset-0 w-full h-full"></div>
+        <div id="cad-pin-overlay" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+        <svg id="cad-svg-overlay" class="absolute inset-0 w-full h-full pointer-events-none"></svg>
+
+        <!-- Loading / Render error overlay -->
+        <div x-show="viewerLoading" class="absolute inset-0 bg-slate-900/30 backdrop-blur-[1px] flex items-center justify-center z-20">
+          <div class="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 shadow-xl text-xs font-bold flex items-center gap-2">
+            <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-[#2563EB]"></i>
+            <span>{{ t.viewer_preparing }}</span>
+          </div>
+        </div>
+        <div x-show="viewerError" class="absolute top-4 start-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold shadow-lg" x-text="viewerError"></div>
+
+        <!-- 2D CAD Sheet Tabs & Coordinate Readout -->
+        <div x-show="isCad2DFormat" class="absolute top-3 start-3 z-10 flex items-center gap-1.5 flex-wrap">
+          <template x-for="s in sheets2d" :key="s.idx">
+            <button
+              type="button"
+              @click="switchCadSheet(s.idx)"
+              :class="activeSheetIdx2d === s.idx ? 'bg-[#2563EB] text-white' : 'bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200'"
+              class="h-7 px-2.5 rounded-lg text-[11px] font-bold shadow border border-slate-200/60 dark:border-slate-700/60"
+              x-text="s.name"
+            ></button>
+          </template>
+          <span x-show="cadUnits" class="h-7 px-2 rounded-lg bg-slate-900/75 text-slate-200 text-[10px] font-mono inline-flex items-center" x-text="cadUnits"></span>
+        </div>
+
+        <div
+          id="cad-coord-readout"
+          x-show="isCad2DFormat"
+          class="absolute bottom-16 start-3 z-10 px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-100 font-mono text-[11px] pointer-events-none"
+        ></div>
+
+        <!-- 3D Parts Popover -->
+        <div
+          x-cloak
+          x-show="is3DFormat && partsPanelOpen"
+          class="absolute top-3 start-3 z-20 w-64 max-h-80 bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl flex flex-col overflow-hidden"
+        >
+          <div class="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-bold">
+            <span>{{ t.viewer_parts }} (<span x-text="parts3d.length"></span>)</span>
+            <button type="button" @click="partsPanelOpen = false" class="text-slate-400 hover:text-slate-700">✕</button>
+          </div>
+          <div class="overflow-y-auto p-2 space-y-1 text-xs">
+            <template x-for="p in parts3d" :key="p.id">
+              <label class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                <input type="checkbox" :checked="p.visible" @change="toggle3dPart(p)" class="rounded text-[#2563EB]">
+                <span class="truncate" x-text="p.name"></span>
+              </label>
+            </template>
+          </div>
+        </div>
+
+        <!-- 2D CAD Layers Popover -->
+        <div
+          x-cloak
+          x-show="isCad2DFormat && layersPanelOpen"
+          class="absolute top-12 start-3 z-20 w-64 max-h-80 bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl flex flex-col overflow-hidden"
+        >
+          <div class="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-bold">
+            <span>{{ t.viewer_layers }} (<span x-text="layers2d.length"></span>)</span>
+            <div class="flex items-center gap-2 text-[10px]">
+              <button type="button" @click="setAllCadLayers(true)" class="text-[#2563EB] hover:underline">{{ t.viewer_all_layers_on }}</button>
+              <button type="button" @click="setAllCadLayers(false)" class="text-slate-400 hover:underline">{{ t.viewer_all_layers_off }}</button>
+            </div>
+          </div>
+          <div class="overflow-y-auto p-2 space-y-1 text-xs">
+            <template x-for="l in layers2d" :key="l.name">
+              <label class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                <span class="flex items-center gap-2 min-w-0">
+                  <input type="checkbox" :checked="l.visible" @change="toggleCadLayer(l)" class="rounded text-[#2563EB]">
+                  <span class="w-3 h-3 rounded-sm shrink-0 border border-slate-400/50" :style="'background:' + l.color"></span>
+                  <span class="truncate font-mono text-[11px]" x-text="l.name"></span>
+                </span>
+                <span class="text-[10px] text-slate-400 tabular-nums" x-text="l.count"></span>
+              </label>
+            </template>
+          </div>
+        </div>
+
+        <!-- Floating Bottom CAD Toolbar -->
+        <div class="absolute bottom-3 start-1/2 -translate-x-1/2 z-20 max-w-[96%] overflow-x-auto bg-white/95 dark:bg-[#111827]/95 backdrop-blur border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
+          <!-- 3D Toolbar Controls -->
+          <template x-if="is3DFormat">
+            <div class="flex items-center gap-1">
+              <button type="button" @click="set3dView('iso')" class="h-7 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Iso</button>
+              <button type="button" @click="set3dView('front')" class="h-7 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Front</button>
+              <button type="button" @click="set3dView('top')" class="h-7 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Top</button>
+              <button type="button" @click="set3dView('right')" class="h-7 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Right</button>
+              <span class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1"></span>
+              <select :value="displayMode3d" @change="set3dDisplayMode($event.target.value)" class="h-7 px-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]">
+                <option value="shaded_edges">{{ t.viewer_shaded_edges }}</option>
+                <option value="shaded">{{ t.viewer_shaded }}</option>
+                <option value="wireframe">{{ t.viewer_wireframe }}</option>
+                <option value="xray">{{ t.viewer_xray }}</option>
+              </select>
+              <select x-model="sectionAxis3d" @change="update3dSection()" class="h-7 px-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]">
+                <option value="none">{{ t.viewer_section }}: Off</option>
+                <option value="x">X</option>
+                <option value="y">Y</option>
+                <option value="z">Z</option>
+              </select>
+              <input x-show="sectionAxis3d !== 'none'" type="range" min="0" max="1" step="0.01" x-model="sectionRatio3d" @input="update3dSection()" class="w-20 accent-[#2563EB]">
+              <button type="button" @click="partsPanelOpen = !partsPanelOpen" :class="partsPanelOpen ? 'bg-blue-50 text-[#2563EB] dark:bg-blue-950' : ''" class="h-7 px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+                {{ t.viewer_parts }}
+              </button>
+            </div>
+          </template>
+
+          <!-- 2D CAD Toolbar Controls -->
+          <template x-if="isCad2DFormat">
+            <div class="flex items-center gap-1">
+              <button type="button" @click="fitView()" class="h-7 px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">{{ t.viewer_fit }}</button>
+              <button type="button" @click="layersPanelOpen = !layersPanelOpen" :class="layersPanelOpen ? 'bg-blue-50 text-[#2563EB] dark:bg-blue-950' : ''" class="h-7 px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+                {{ t.viewer_layers }}
+              </button>
+              <button type="button" @click="toggleCadBg()" class="h-7 px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" x-text="cadBgMode === 'dark' ? '{{ t.viewer_bg_light|escapejs }}' : '{{ t.viewer_bg_dark|escapejs }}'"></button>
+            </div>
+          </template>
+
+          <!-- PDF / Image Toolbar Controls -->
+          <template x-if="isPdfOrImgFormat">
+            <div class="flex items-center gap-1">
+              <button x-show="pdfNumPages > 1" type="button" @click="changePdfPage(-1)" :disabled="pdfPage <= 1" class="h-7 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40">‹</button>
+              <span x-show="pdfNumPages > 1" class="px-1.5 font-mono text-[11px]" x-text="pdfPage + ' / ' + pdfNumPages"></span>
+              <button x-show="pdfNumPages > 1" type="button" @click="changePdfPage(1)" :disabled="pdfPage >= pdfNumPages" class="h-7 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40">›</button>
+              <button type="button" @click="changePdfZoom(0.8)" class="h-7 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">−</button>
+              <span class="px-1 font-mono text-[11px]" x-text="Math.round(pdfZoom * 100) + '%'"></span>
+              <button type="button" @click="changePdfZoom(1.25)" class="h-7 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">+</button>
+              <button type="button" @click="fitPdf()" class="h-7 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">{{ t.viewer_fit }}</button>
+            </div>
+          </template>
+
+          <span class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1"></span>
+
+          <!-- Spatial Pin & Markup Tools -->
+          <button
+            type="button"
+            @click="activateTool('pin')"
+            :class="activeTool === 'pin' ? 'bg-[#2563EB] text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'"
+            class="h-7 px-2.5 rounded-lg inline-flex items-center gap-1"
+          >
+            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+            <span>{{ t.viewer_pin_tool }}</span>
+          </button>
+
+          <template x-if="isCad2DFormat || isPdfOrImgFormat">
+            <div class="flex items-center gap-1">
+              <button type="button" @click="activateTool('rect')" :class="activeTool === 'rect' ? 'bg-rose-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'" class="h-7 px-2 rounded-lg">{{ t.viewer_rect_tool }}</button>
+              <button type="button" @click="activateTool('circle')" :class="activeTool === 'circle' ? 'bg-rose-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'" class="h-7 px-2 rounded-lg">{{ t.viewer_circle_tool }}</button>
+              <button type="button" @click="activateTool('arrow')" :class="activeTool === 'arrow' ? 'bg-rose-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'" class="h-7 px-2 rounded-lg">{{ t.viewer_arrow_tool }}</button>
+              <button type="button" @click="activateTool('freehand')" :class="activeTool === 'freehand' ? 'bg-rose-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'" class="h-7 px-2 rounded-lg">{{ t.viewer_freehand_tool }}</button>
+            </div>
+          </template>
+
+          <button type="button" @click="openGeneralCommentModal()" class="h-7 px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+            {{ t.viewer_general_comment }}
+          </button>
+        </div>
+
+        <!-- Active tool instruction pill -->
+        <div
+          x-cloak
+          x-show="activeTool"
+          class="absolute top-3 end-3 z-20 px-3 py-1.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold shadow-lg flex items-center gap-2"
+        >
+          <span x-text="activeTool === 'pin' ? '{{ t.qa_add_pin_hint|escapejs }}' : '{{ t.qa_draw_markup_hint|escapejs }}'"></span>
+          <button type="button" @click="exitTool()" class="underline text-[11px]">{{ t.btn_cancel }}</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Side Drawer: QA Pins, Version History, Properties -->
+    <aside
+      x-show="sidebarOpen"
+      class="w-80 sm:w-96 shrink-0 bg-white dark:bg-[#111827] border-s border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden z-20"
+    >
+      <div class="shrink-0 border-b border-slate-200 dark:border-slate-800 px-3 flex items-center gap-4 text-xs font-bold">
+        <button
+          type="button"
+          @click="sideTab = 'pins'"
+          :class="sideTab === 'pins' ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-slate-500'"
+          class="py-3 border-b-2 inline-flex items-center gap-1.5"
+        >
+          <span>{{ t.doc_annotations_tab }}</span>
+          <span class="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] tabular-nums" x-text="annotations.length"></span>
+        </button>
+        <button
+          type="button"
+          @click="sideTab = 'history'"
+          :class="sideTab === 'history' ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-slate-500'"
+          class="py-3 border-b-2 inline-flex items-center gap-1.5"
+        >
+          <span>{{ t.doc_version_history }}</span>
+          <span class="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] tabular-nums" x-text="versions.length"></span>
+        </button>
+        <button
+          type="button"
+          @click="sideTab = 'props'"
+          :class="sideTab === 'props' ? 'border-[#2563EB] text-[#2563EB]' : 'border-transparent text-slate-500'"
+          class="py-3 border-b-2"
+        >
+          {{ t.doc_properties }}
+        </button>
+      </div>
+
+      <!-- Drawer Tab 1: QA & Spatial Pins -->
+      <div x-show="sideTab === 'pins'" class="flex-1 flex flex-col min-h-0">
+        <div class="shrink-0 p-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5 text-[11px] font-semibold">
+          <button type="button" @click="annFilter = 'all'" :class="annFilter === 'all' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'" class="px-2.5 py-1 rounded-lg">{{ t.qa_all }}</button>
+          <button type="button" @click="annFilter = 'OPEN'" :class="annFilter === 'OPEN' ? 'bg-rose-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'" class="px-2.5 py-1 rounded-lg">{{ t.qa_open }}</button>
+          <button type="button" @click="annFilter = 'RESOLVED'" :class="annFilter === 'RESOLVED' ? 'bg-emerald-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'" class="px-2.5 py-1 rounded-lg">{{ t.qa_resolved }}</button>
+          <button type="button" @click="annFilter = 'VERIFIED'" :class="annFilter === 'VERIFIED' ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'" class="px-2.5 py-1 rounded-lg">{{ t.qa_verified }}</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-3 space-y-3">
+          <template x-for="ann in filteredAnnotations" :key="ann.id">
+            <div
+              @click="focusAnnotation(ann)"
+              :class="selectedAnnotationId === ann.id ? 'ring-2 ring-[#2563EB]' : 'border-slate-200 dark:border-slate-800'"
+              class="rounded-xl border p-3 bg-slate-50/70 dark:bg-[#090D16]/80 cursor-pointer space-y-2 transition"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                    :class="ann.status === 'RESOLVED' || ann.status === 'VERIFIED' ? 'bg-emerald-600' : (ann.kind === 'CHANGE_REQUEST' ? 'bg-rose-600' : 'bg-[#2563EB]')"
+                    x-text="'#' + ann.pin_number"
+                  ></span>
+                  <span class="text-[11px] font-bold" x-text="ann.kind === 'CHANGE_REQUEST' ? '{{ t.qa_change_request|escapejs }}' : '{{ t.qa_comment|escapejs }}'"></span>
+                  <span x-show="ann.carried_from_version" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" x-text="'v' + ann.carried_from_version"></span>
+                </div>
+                <span class="text-[10px] font-bold uppercase text-slate-500" x-text="ann.status"></span>
+              </div>
+
+              <p class="text-xs leading-relaxed text-slate-800 dark:text-slate-200" x-text="ann.body"></p>
+
+              <div class="text-[10px] text-slate-400 flex items-center justify-between">
+                <span x-text="ann.created_by ? ann.created_by.display_name : ''"></span>
+                <span x-text="formatDate(ann.created_at)"></span>
+              </div>
+
+              <!-- Status Actions -->
+              <div x-show="ann.kind === 'CHANGE_REQUEST'" @click.stop class="flex items-center gap-1.5 pt-1">
+                <button
+                  x-show="ann.status === 'OPEN' && cfg.permissions.canResolve"
+                  type="button"
+                  @click="updateAnnotationStatus(ann, 'RESOLVED')"
+                  class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold"
+                >{{ t.qa_mark_resolved }}</button>
+                <button
+                  x-show="ann.status === 'RESOLVED' && cfg.permissions.canVerifyOrReopen"
+                  type="button"
+                  @click="updateAnnotationStatus(ann, 'VERIFIED')"
+                  class="px-2 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-bold"
+                >{{ t.qa_mark_verified }}</button>
+                <button
+                  x-show="ann.status !== 'OPEN' && cfg.permissions.canVerifyOrReopen"
+                  type="button"
+                  @click="updateAnnotationStatus(ann, 'OPEN')"
+                  class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[10px] font-bold"
+                >{{ t.qa_reopen }}</button>
+              </div>
+
+              <!-- Replies -->
+              <div x-show="ann.replies && ann.replies.length" class="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                <template x-for="r in ann.replies" :key="r.id">
+                  <div class="text-[11px] bg-white dark:bg-slate-900 rounded-lg px-2.5 py-1.5">
+                    <span class="font-bold" x-text="(r.author ? r.author.display_name : '') + ': '"></span>
+                    <span x-text="r.body"></span>
+                  </div>
+                </template>
+              </div>
+
+              <div @click.stop class="flex items-center gap-1.5 pt-1">
+                <input
+                  type="text"
+                  x-model="replyInputs[ann.id]"
+                  @keydown.enter.prevent="submitReply(ann)"
+                  placeholder="{{ t.qa_reply_placeholder }}"
+                  class="flex-1 h-7 px-2 text-[11px] rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                >
+                <button type="button" @click="submitReply(ann)" class="h-7 px-2.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-[10px] font-bold">{{ t.qa_reply }}</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Drawer Tab 2: Version History Timeline -->
+      <div x-show="sideTab === 'history'" class="flex-1 overflow-y-auto p-3 space-y-2.5">
+        <template x-for="v in versions" :key="v.id">
+          <div
+            @click="selectVersion(v.version_number)"
+            :class="v.version_number === selectedVersionNumber ? 'border-[#2563EB] bg-blue-50/40 dark:bg-blue-950/20' : 'border-slate-200 dark:border-slate-800'"
+            class="rounded-xl border p-3 cursor-pointer space-y-1.5 transition"
+          >
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-extrabold" x-text="v.label"></span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800" x-text="v.qa_status"></span>
+            </div>
+            <div class="text-[11px] font-mono text-slate-500 truncate" x-text="v.original_filename"></div>
+            <p x-show="v.change_summary" class="text-xs text-slate-700 dark:text-slate-300" x-text="v.change_summary"></p>
+            <div class="text-[10px] text-slate-400 flex justify-between">
+              <span x-text="v.uploaded_by ? v.uploaded_by.display_name : ''"></span>
+              <span x-text="formatDate(v.created_at)"></span>
+            </div>
+            <div x-show="v.reviewed_by" class="text-[11px] pt-1.5 border-t border-slate-200/70 dark:border-slate-800">
+              <span class="font-semibold" x-text="v.reviewed_by ? v.reviewed_by.display_name : ''"></span>
+              <span x-show="v.review_note" x-text="' — ' + v.review_note"></span>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Drawer Tab 3: File Properties -->
+      <div x-show="sideTab === 'props' && selectedVersion" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+        <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+          <span class="text-slate-500">{{ t.viewer_original_file }}</span>
+          <span class="font-mono font-semibold" x-text="selectedVersion ? selectedVersion.original_filename : ''"></span>
+        </div>
+        <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+          <span class="text-slate-500">{{ t.viewer_file_size }}</span>
+          <span class="font-mono" x-text="selectedVersion ? formatBytes(selectedVersion.file_size_bytes) : ''"></span>
+        </div>
+        <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+          <span class="text-slate-500">{{ t.viewer_format }}</span>
+          <span class="font-mono" x-text="selectedVersion ? selectedVersion.viewable_format : ''"></span>
+        </div>
+        <div>
+          <div class="text-slate-500 font-semibold mb-1.5">{{ t.viewer_conversion_log }}</div>
+          <pre class="p-3 rounded-xl bg-slate-100 dark:bg-slate-900 font-mono text-[10px] whitespace-pre-wrap max-h-60 overflow-auto" x-text="selectedVersion ? (selectedVersion.conversion_log || '—') : '—'"></pre>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal: Add Pin / Annotation -->
+  <div x-cloak x-show="pinModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+    <div class="w-full max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-5 space-y-4">
+      <h3 class="text-sm font-bold">{{ t.doc_annotations_tab }}</h3>
+      <div x-show="cfg.permissions.canChangeRequest && selectedVersion && !selectedVersion.is_locked" class="flex items-center gap-2 text-xs font-semibold">
+        <label class="flex items-center gap-1.5 cursor-pointer">
+          <input type="radio" x-model="newAnnKind" value="COMMENT" class="text-[#2563EB]">
+          <span>{{ t.qa_comment }}</span>
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer">
+          <input type="radio" x-model="newAnnKind" value="CHANGE_REQUEST" class="text-rose-600">
+          <span class="text-rose-600">{{ t.qa_change_request }}</span>
+        </label>
+      </div>
+      <textarea x-model="newAnnBody" rows="3" class="w-full p-3 text-sm rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800" placeholder="{{ t.qa_decision_note }}"></textarea>
+      <div class="flex justify-end gap-2">
+        <button type="button" @click="pinModalOpen = false" class="h-9 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">{{ t.btn_cancel }}</button>
+        <button type="button" @click="submitAnnotation()" :disabled="annSaving || !newAnnBody.trim()" class="h-9 px-5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold disabled:opacity-50">{{ t.btn_save }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: QA Approve / Request Changes -->
+  <div x-cloak x-show="reviewModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+    <div class="w-full max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-5 space-y-4">
+      <h3 class="text-sm font-bold" x-text="reviewDecision === 'APPROVE' ? '{{ t.qa_approve|escapejs }}' : '{{ t.qa_request_changes|escapejs }}'"></h3>
+      <div>
+        <label class="block text-xs font-semibold mb-1.5">{{ t.qa_decision_note }}</label>
+        <textarea x-model="reviewNote" rows="3" class="w-full p-3 text-sm rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800"></textarea>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" @click="reviewModalOpen = false" class="h-9 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">{{ t.btn_cancel }}</button>
+        <button
+          type="button"
+          @click="submitReview()"
+          :disabled="reviewSaving"
+          :class="reviewDecision === 'APPROVE' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'"
+          class="h-9 px-5 rounded-xl text-white text-xs font-semibold disabled:opacity-50"
+          x-text="reviewDecision === 'APPROVE' ? '{{ t.qa_approve|escapejs }}' : '{{ t.qa_request_changes|escapejs }}'"
+        ></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Upload New Version -->
+  <div x-cloak x-show="uploadModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+    <div class="w-full max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-5 space-y-4">
+      <h3 class="text-sm font-bold">{{ t.doc_upload_version }}</h3>
+      <div x-show="upError" class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-xs text-rose-600" x-text="upError"></div>
+      <input
+        type="file"
+        accept=".sldprt,.sldasm,.slddrw,.dwg,.dxf,.step,.stp,.glb,.gltf,.stl,.pdf,.png,.jpg,.jpeg,.webp,.zip"
+        @change="upFile = $event.target.files[0] || null"
+        class="w-full text-xs"
+      >
+      <p class="text-[11px] text-amber-600 dark:text-amber-400">{{ t.doc_pack_and_go_hint }}</p>
+      <div x-show="upFile && upFile.name.toLowerCase().endsWith('.zip')">
+        <label class="block text-xs font-semibold mb-1">{{ t.doc_main_file_optional }}</label>
+        <input type="text" x-model="upMainFile" class="w-full h-9 px-3 text-xs font-mono rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">{{ t.doc_change_summary }}</label>
+        <textarea x-model="upChangeSummary" rows="2" placeholder="{{ t.doc_change_summary_placeholder }}" class="w-full p-3 text-sm rounded-xl bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800"></textarea>
+      </div>
+      <div x-show="upUploading" class="space-y-1">
+        <div class="flex justify-between text-xs font-semibold">
+          <span>{{ t.doc_uploading }}</span>
+          <span x-text="upProgress + '%'"></span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div class="h-full bg-[#2563EB]" :style="'width:' + upProgress + '%'"></div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" @click="if(!upUploading) uploadModalOpen = false" class="h-9 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">{{ t.btn_cancel }}</button>
+        <button type="button" @click="submitNewVersion()" :disabled="upUploading || !upFile" class="h-9 px-5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold disabled:opacity-50">{{ t.doc_upload_version }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock shell %}
+
+{% block extra_scripts %}
+{{ viewer_config|json_script:"viewer-config" }}
+<script type="importmap">
+{
+  "imports": {
+    "three": "{% static 'vendor/three/build/three.module.min.js' %}",
+    "three/addons/": "{% static 'vendor/three/examples/jsm/' %}"
+  }
+}
+</script>
+<script>
+  window.__docViewersReady = new Promise((resolve) => {
+    window.__resolveDocViewers = resolve;
+  });
+</script>
+<script type="module">
+  import { create3DViewer } from "{% static 'documents/viewer3d.js' %}";
+  import { createCad2dViewer } from "{% static 'documents/viewer2d_cad.js' %}";
+  import { createPdfImageViewer } from "{% static 'documents/viewer_pdf.js' %}";
+  window.DocViewers = { create3DViewer, createCad2dViewer, createPdfImageViewer };
+  if (window.__resolveDocViewers) window.__resolveDocViewers();
+</script>
+<script src="{% static 'documents/review_app.js' %}"></script>
+{% endblock %}

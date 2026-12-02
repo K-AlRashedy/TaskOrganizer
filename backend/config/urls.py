@@ -157,6 +157,8 @@ api_v1_patterns = [
         ChatReferenceOptionsView.as_view(),
         name="api-chat-reference-options",
     ),
+    # Design Documents, QA Versioning & CAD Viewer APIs
+    path("", include("apps.documents.urls")),
     # Router ViewSets (/users/, /projects/, /tasks/, /updates/)
     path("", include(router.urls)),
 ]

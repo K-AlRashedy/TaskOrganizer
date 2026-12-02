@@ -24,6 +24,10 @@ class SystemNotification(models.Model):
         TEAM_UPDATED = "TEAM_UPDATED", "Team Updated"
         CHAT_GROUP = "CHAT_GROUP", "Group Chat Message"
         CHAT_DIRECT = "CHAT_DIRECT", "Private Direct Message"
+        DOC_VERSION_UPLOADED = "DOC_VERSION_UPLOADED", "Document Version Uploaded"
+        DOC_APPROVED = "DOC_APPROVED", "Document Version Approved"
+        DOC_CHANGES_REQUESTED = "DOC_CHANGES_REQUESTED", "Document Changes Requested"
+        DOC_ANNOTATION = "DOC_ANNOTATION", "Document Annotation"
         SYSTEM = "SYSTEM", "System"
 
     event_type = models.CharField(

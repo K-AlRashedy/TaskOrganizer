@@ -10,7 +10,78 @@
 
 {% block content %}
 <div
-  x-data="{ tab: '{{ active_tab }}', taskDrawerOpen: false, editDrawerOpen: false, saving: false }"
+  x-data="{
+    tab: '{{ active_tab }}',
+    taskDrawerOpen: false,
+    editDrawerOpen: false,
+    docDrawerOpen: false,
+    saving: false,
+    docTitle: '',
+    docCode: '',
+    docDesc: '',
+    docChangeSummary: '',
+    docMainFile: '',
+    docFile: null,
+    docUploading: false,
+    docProgress: 0,
+    docError: '',
+    docDragOver: false,
+    handleDocDrop(e) {
+      this.docDragOver = false;
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        this.docFile = e.dataTransfer.files[0];
+        if (!this.docTitle) {
+          this.docTitle = this.docFile.name.replace(/\.[^/.]+$/, '');
+        }
+      }
+    },
+    handleDocFileChange(e) {
+      if (e.target.files && e.target.files.length) {
+        this.docFile = e.target.files[0];
+        if (!this.docTitle) {
+          this.docTitle = this.docFile.name.replace(/\.[^/.]+$/, '');
+        }
+      }
+    },
+    submitNewDocument() {
+      if (!this.docFile || !this.docTitle.trim() || this.docUploading) return;
+      this.docUploading = true;
+      this.docProgress = 0;
+      this.docError = '';
+      const fd = new FormData();
+      fd.append('title', this.docTitle.trim());
+      fd.append('doc_code', this.docCode.trim());
+      fd.append('description', this.docDesc.trim());
+      fd.append('change_summary', this.docChangeSummary.trim());
+      fd.append('main_file_name', this.docMainFile.trim());
+      fd.append('file', this.docFile);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/v1/projects/{{ project.id }}/documents/');
+      xhr.setRequestHeader('X-CSRFToken', '{{ csrf_token }}');
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable) this.docProgress = Math.round((ev.loaded / ev.total) * 100);
+      };
+      xhr.onload = () => {
+        this.docUploading = false;
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const data = JSON.parse(xhr.responseText);
+            if (data.viewer_url) { window.location.href = data.viewer_url; return; }
+          } catch (_) {}
+          window.location.href = '?tab=documents';
+        } else {
+          try {
+            const err = JSON.parse(xhr.responseText);
+            this.docError = err.detail || Object.values(err).flat().join(' ') || 'Upload failed';
+          } catch (_) {
+            this.docError = 'Upload failed (' + xhr.status + ')';
+          }
+        }
+      };
+      xhr.onerror = () => { this.docUploading = false; this.docError = 'Network error'; };
+      xhr.send(fd);
+    }
+  }"
   @open-edit-project.window="editDrawerOpen = true"
   class="space-y-6"
 >
@@ -44,6 +115,17 @@
 
       <button
         type="button"
+        @click="tab = 'documents'"
+        :class="tab === 'documents' ? 'border-[#2563EB] text-[#2563EB] dark:text-blue-400' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'"
+        class="pb-3.5 border-b-2 inline-flex items-center gap-2 transition-colors"
+      >
+        <i data-lucide="box" class="w-4 h-4"></i>
+        <span>{{ t.tab_documents }}</span>
+        <span class="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold tabular-nums">{{ documents|length }}</span>
+      </button>
+
+      <button
+        type="button"
         @click="tab = 'overview'"
         :class="tab === 'overview' ? 'border-[#2563EB] text-[#2563EB] dark:text-blue-400' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'"
         class="pb-3.5 border-b-2 inline-flex items-center gap-2 transition-colors"
@@ -53,17 +135,31 @@
       </button>
     </div>
 
-    {% if can_manage_projects %}
-    <button
-      x-show="tab === 'tasks'"
-      type="button"
-      @click="taskDrawerOpen = true"
-      class="mb-2.5 h-8 px-3.5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shadow-xs transition"
-    >
-      <i data-lucide="plus" class="w-3.5 h-3.5 text-[#2563EB]"></i>
-      <span>{{ t.add_task }}</span>
-    </button>
-    {% endif %}
+    <div class="flex items-center gap-2">
+      {% if can_manage_projects %}
+      <button
+        x-show="tab === 'tasks'"
+        type="button"
+        @click="taskDrawerOpen = true"
+        class="mb-2.5 h-8 px-3.5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shadow-xs transition"
+      >
+        <i data-lucide="plus" class="w-3.5 h-3.5 text-[#2563EB]"></i>
+        <span>{{ t.add_task }}</span>
+      </button>
+      {% endif %}
+      {% if can_upload_documents %}
+      <button
+        x-cloak
+        x-show="tab === 'documents'"
+        type="button"
+        @click="docDrawerOpen = true"
+        class="mb-2.5 h-8 px-3.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition"
+      >
+        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+        <span>{{ t.doc_new }}</span>
+      </button>
+      {% endif %}
+    </div>
   </div>
 
   <!-- TAB 1: Engineering Stages & Tasks (HTMX Live Progress) -->
@@ -191,7 +287,12 @@
     {% endif %}
   </div>
 
-  <!-- TAB 3: Overview & Assigned Team -->
+  <!-- TAB 3: Design Documents & QA Versions -->
+  <div x-cloak x-show="tab === 'documents'" id="project-documents-panel">
+    {% include "webapp/partials/project_documents_panel.html" %}
+  </div>
+
+  <!-- TAB 4: Overview & Assigned Team -->
   <div x-cloak x-show="tab === 'overview'" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
     <div class="lg:col-span-8 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-3">
       <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ t.project_description }}</h3>
@@ -373,6 +474,90 @@
           <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800 flex justify-end gap-2">
             <button type="button" @click="editDrawerOpen = false" class="h-9 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">{{ t.btn_cancel }}</button>
             <button type="submit" class="h-9 px-5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-sm shadow-blue-600/20">{{ t.btn_save }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Slide-Over Drawer: Upload New Design Document -->
+  {% if can_upload_documents %}
+  <div x-cloak x-show="docDrawerOpen" class="fixed inset-0 z-50 overflow-hidden">
+    <div x-show="docDrawerOpen" x-transition.opacity @click="if(!docUploading) docDrawerOpen = false" class="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"></div>
+    <div class="fixed inset-y-0 end-0 max-w-full flex ps-10">
+      <div x-show="docDrawerOpen" x-transition class="w-screen max-w-md bg-white dark:bg-[#111827] border-s border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
+        <div class="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ t.doc_new }}</h3>
+          <button type="button" @click="if(!docUploading) docDrawerOpen = false" class="h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <form @submit.prevent="submitNewDocument()" class="flex-1 overflow-y-auto p-6 space-y-4">
+          <div x-show="docError" class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300" x-text="docError"></div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.doc_file }} *</label>
+            <label
+              @dragover.prevent="docDragOver = true"
+              @dragleave.prevent="docDragOver = false"
+              @drop.prevent="handleDocDrop($event)"
+              :class="docDragOver ? 'border-[#2563EB] bg-blue-50/60 dark:bg-blue-950/30' : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090D16]'"
+              class="block border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition-colors"
+            >
+              <input
+                type="file"
+                class="hidden"
+                accept=".sldprt,.sldasm,.slddrw,.dwg,.dxf,.step,.stp,.glb,.gltf,.stl,.pdf,.png,.jpg,.jpeg,.webp,.zip"
+                @change="handleDocFileChange($event)"
+              >
+              <i data-lucide="upload-cloud" class="w-7 h-7 mx-auto text-[#2563EB] mb-2"></i>
+              <div class="text-xs font-semibold text-slate-700 dark:text-slate-200" x-text="docFile ? docFile.name : '{{ t.doc_drop_hint|escapejs }}'"></div>
+              <div class="text-[11px] text-slate-400 mt-1">{{ t.doc_formats_hint }}</div>
+            </label>
+            <p class="text-[11px] text-amber-700 dark:text-amber-400 mt-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 rounded-xl p-2.5">
+              {{ t.doc_pack_and_go_hint }}
+            </p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.doc_title }} *</label>
+            <input type="text" x-model="docTitle" required placeholder="{{ t.doc_title_placeholder }}" class="w-full h-10 px-3.5 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.doc_code }}</label>
+            <input type="text" x-model="docCode" placeholder="{{ t.doc_code_placeholder }}" class="w-full h-10 px-3.5 text-sm font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+          </div>
+
+          <div x-show="docFile && docFile.name.toLowerCase().endsWith('.zip')">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.doc_main_file_optional }}</label>
+            <input type="text" x-model="docMainFile" class="w-full h-10 px-3.5 text-sm font-mono bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.doc_change_summary }}</label>
+            <textarea x-model="docChangeSummary" rows="2" placeholder="{{ t.doc_change_summary_placeholder }}" class="w-full p-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{{ t.doc_description }}</label>
+            <textarea x-model="docDesc" rows="2" class="w-full p-3 text-sm bg-slate-50 dark:bg-[#090D16] border border-slate-200 dark:border-slate-800 rounded-xl"></textarea>
+          </div>
+
+          <div x-show="docUploading" class="space-y-1.5">
+            <div class="flex justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <span>{{ t.doc_uploading }}</span>
+              <span class="tabular-nums" x-text="docProgress + '%'"></span>
+            </div>
+            <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-[#2563EB] transition-all" :style="'width:' + docProgress + '%'"></div>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800 flex justify-end gap-2">
+            <button type="button" @click="if(!docUploading) docDrawerOpen = false" class="h-9 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">{{ t.btn_cancel }}</button>
+            <button type="submit" :disabled="docUploading || !docFile || !docTitle.trim()" class="h-9 px-5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-semibold shadow-sm shadow-blue-600/20">{{ t.doc_new }}</button>
           </div>
         </form>
       </div>

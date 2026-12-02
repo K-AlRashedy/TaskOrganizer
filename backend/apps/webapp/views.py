@@ -57,6 +57,8 @@ from apps.projects.models import (
     UpdatePhoto,
     recalculate_project_progress,
 )
+from apps.documents.models import DocumentAnnotation, ProjectDocument
+from apps.documents.permissions import can_upload_document
 from apps.projects.views import _visible_projects_for_user
 from apps.reports.pdf_generator import generate_daily_summary_pdf
 from apps.reports.services import build_daily_summary
@@ -376,8 +378,28 @@ def project_detail_view(request, project_id: int):
         User.objects.filter(is_active=True).order_by("role", "first_name", "username")
     )
     active_tab = request.GET.get("tab", "tasks")
-    if active_tab not in {"tasks", "timeline", "overview"}:
+    if active_tab not in {"tasks", "timeline", "documents", "overview"}:
         active_tab = "tasks"
+
+    documents = list(
+        ProjectDocument.objects.filter(project=project)
+        .select_related("created_by")
+        .prefetch_related("versions__uploaded_by", "versions__reviewed_by")
+        .annotate(
+            open_cr_count=Count(
+                "versions__annotations",
+                filter=Q(
+                    versions__annotations__kind=DocumentAnnotation.Kind.CHANGE_REQUEST,
+                    versions__annotations__status=DocumentAnnotation.Status.OPEN,
+                ),
+                distinct=True,
+            )
+        )
+        .order_by("doc_code", "id")
+    )
+    for d in documents:
+        vers = list(d.versions.all())
+        d.latest_ver = max(vers, key=lambda v: v.version_number) if vers else None
 
     return render(
         request,
@@ -388,6 +410,9 @@ def project_detail_view(request, project_id: int):
             "stage_groups": stage_groups,
             "all_tasks": list(project.tasks.order_by("order", "id")),
             "updates": updates,
+            "documents": documents,
+            "can_upload_documents": can_upload_document(request.user),
+            "doc_types": ProjectDocument.DocType.choices,
             "active_tab": active_tab,
             "engineers": engineers,
             "team_users": team_users,

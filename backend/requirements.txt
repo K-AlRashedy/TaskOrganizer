@@ -28,3 +28,7 @@ python-bidi>=0.6.0
 
 # Telegram Bot Notifications
 requests>=2.32.3
+
+# CAD Parsing & Windows COM Automation (AutoCAD DXF JSON + SolidWorks COM)
+ezdxf>=1.3.4
+pywin32>=306; sys_platform == "win32"

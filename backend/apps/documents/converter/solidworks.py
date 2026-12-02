@@ -1,0 +1,256 @@
+"""SolidWorks COM headless converter (3D -> GLB/STEP/STL, Drawing -> Vector PDF)."""
+from __future__ import annotations
+
+import logging
+import os
+import subprocess
+import threading
+from pathlib import Path
+
+from django.conf import settings
+
+logger = logging.getLogger(__name__)
+
+_thread_state = threading.local()
+
+
+def _get_sw_app(logs: list[str]):
+    import pythoncom
+    import win32com.client
+
+    pythoncom.CoInitialize()
+    sw = getattr(_thread_state, "sw", None)
+    if sw is not None:
+        try:
+            _ = sw.RevisionNumber()
+            return sw
+        except Exception:
+            _thread_state.sw = None
+            _thread_state.pid = None
+
+    try:
+        sw = win32com.client.DispatchEx("SldWorks.Application")
+        logs.append("Started dedicated SolidWorks COM instance via DispatchEx.")
+    except Exception:
+        sw = win32com.client.Dispatch("SldWorks.Application")
+        logs.append("Attached to SolidWorks COM instance via Dispatch.")
+
+    try:
+        sw.Visible = False
+    except Exception:
+        pass
+    try:
+        sw.UserControl = False
+    except Exception:
+        pass
+    try:
+        sw.CommandInProgress = True
+    except Exception:
+        pass
+
+    pid = None
+    try:
+        pid = int(sw.GetProcessID())
+    except Exception:
+        pid = None
+
+    _thread_state.sw = sw
+    _thread_state.pid = pid
+    return sw
+
+
+def _kill_tracked_sw_process() -> None:
+    pid = getattr(_thread_state, "pid", None)
+    _thread_state.sw = None
+    _thread_state.pid = None
+    if pid:
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/PID", str(pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+            )
+        except Exception:
+            pass
+
+
+def _open_sw_doc(sw, file_path: Path, doc_type: int, logs: list[str]):
+    import pythoncom
+    import win32com.client
+
+    abs_path = str(file_path.resolve())
+    # swOpenDocOptions_Silent=1, ReadOnly=2
+    options = 1 | 2
+    err = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+    warn = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+
+    model = None
+    try:
+        model = sw.OpenDoc6(abs_path, doc_type, options, "", err, warn)
+    except Exception as exc:
+        logs.append(f"OpenDoc6 raised {exc}; trying OpenDoc fallback.")
+        model = sw.OpenDoc(abs_path, doc_type)
+
+    if model is None:
+        raise RuntimeError(
+            f"SolidWorks failed to open '{abs_path}' (err={err.value}, warn={warn.value})."
+        )
+
+    try:
+        title = model.GetTitle()
+        act_err = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+        sw.ActivateDoc3(title, False, 0, act_err)
+    except Exception:
+        pass
+
+    if doc_type == 2:  # Assembly: resolve lightweight components so all geometry exports
+        try:
+            model.ResolveAllLightWeightComponents(False)
+        except Exception:
+            pass
+    try:
+        model.ForceRebuild3(False)
+    except Exception:
+        pass
+
+    return model
+
+
+def _save_as_with_fallbacks(model, out_path: Path, export_data, logs: list[str]) -> bool:
+    import pythoncom
+    import win32com.client
+
+    target = str(out_path.resolve())
+    if out_path.exists():
+        out_path.unlink(missing_ok=True)
+
+    err = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+    warn = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+    try:
+        # swSaveAsCurrentVersion = 0, swSaveAsOptions_Silent = 1
+        ok = bool(model.Extension.SaveAs3(target, 0, 1, export_data, None, err, warn))
+        if ok and out_path.exists() and out_path.stat().st_size > 0:
+            return True
+        logs.append(
+            f"Extension.SaveAs3({out_path.suffix}) returned ok={ok}, err={err.value}, warn={warn.value}"
+        )
+    except Exception as exc:
+        logs.append(f"Extension.SaveAs3({out_path.suffix}) exception: {exc}")
+
+    try:
+        ok = bool(model.Extension.SaveAs(target, 0, 1, export_data, err, warn))
+        if ok and out_path.exists() and out_path.stat().st_size > 0:
+            return True
+        logs.append(
+            f"Extension.SaveAs({out_path.suffix}) returned ok={ok}, err={err.value}, warn={warn.value}"
+        )
+    except Exception as exc:
+        logs.append(f"Extension.SaveAs({out_path.suffix}) exception: {exc}")
+
+    try:
+        res = model.SaveAs3(target, 0, 1)
+        if out_path.exists() and out_path.stat().st_size > 0:
+            return True
+        logs.append(f"ModelDoc2.SaveAs3({out_path.suffix}) returned {res}")
+    except Exception as exc:
+        logs.append(f"ModelDoc2.SaveAs3({out_path.suffix}) exception: {exc}")
+
+    return out_path.exists() and out_path.stat().st_size > 0
+
+
+def export_solidworks(
+    src_path: str | Path, out_dir: str | Path
+) -> tuple[Path, str, str]:
+    """
+    Export a SolidWorks file (.SLDPRT, .SLDASM, .SLDDRW) using SolidWorks COM.
+    Returns (out_path, viewable_format, log_text).
+    """
+    if os.name != "nt":
+        raise RuntimeError("SolidWorks COM conversion is only supported on Windows.")
+    if not getattr(settings, "SOLIDWORKS_ENABLED", True):
+        raise RuntimeError("SolidWorks COM conversion is disabled in settings.")
+
+    import pythoncom
+
+    src = Path(src_path).resolve()
+    dest = Path(out_dir).resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    ext = src.suffix.lower().lstrip(".")
+    doc_type_map = {"sldprt": 1, "sldasm": 2, "slddrw": 3}
+    if ext not in doc_type_map:
+        raise ValueError(f"Unsupported SolidWorks extension: .{ext}")
+
+    timeout = int(getattr(settings, "CAD_CONVERSION_TIMEOUT_SEC", 600))
+    logs: list[str] = [f"Converting SolidWorks file: {src.name}"]
+    timed_out = threading.Event()
+
+    def _on_timeout():
+        timed_out.set()
+        logs.append(f"Timed out after {timeout}s; terminating SolidWorks COM process.")
+        _kill_tracked_sw_process()
+
+    timer = threading.Timer(timeout, _on_timeout)
+    timer.daemon = True
+    timer.start()
+
+    model = None
+    sw = None
+    try:
+        sw = _get_sw_app(logs)
+        doc_type = doc_type_map[ext]
+        model = _open_sw_doc(sw, src, doc_type, logs)
+
+        if doc_type == 3:
+            # Drawing -> Vector PDF (all sheets)
+            out_pdf = dest / f"{src.stem}.pdf"
+            export_data = None
+            try:
+                export_data = sw.GetExportFileData(1)  # swExportPdfData = 1
+                if export_data is not None:
+                    export_data.SetSheets(1, None)  # swExportData_ExportAllSheets = 1
+                    try:
+                        export_data.ViewPdfAfterSaving = False
+                    except Exception:
+                        pass
+            except Exception as exc:
+                logs.append(f"GetExportFileData(PDF) warning: {exc}")
+                export_data = None
+
+            if _save_as_with_fallbacks(model, out_pdf, export_data, logs):
+                logs.append(f"Exported SolidWorks Drawing to PDF ({out_pdf.stat().st_size} bytes).")
+                return out_pdf, "PDF", "\n".join(logs)
+            raise RuntimeError("Failed to export SolidWorks Drawing to PDF.\n" + "\n".join(logs))
+
+        # 3D Part / Assembly -> try GLB first (preserves colors & hierarchy), then STEP, then STL
+        candidates = [
+            (dest / f"{src.stem}.glb", "GLB"),
+            (dest / f"{src.stem}.step", "STEP"),
+            (dest / f"{src.stem}.stl", "STL"),
+        ]
+        for out_file, fmt in candidates:
+            if timed_out.is_set():
+                raise TimeoutError("SolidWorks export timed out.")
+            if _save_as_with_fallbacks(model, out_file, None, logs):
+                logs.append(f"Exported SolidWorks 3D to {fmt} ({out_file.stat().st_size} bytes).")
+                return out_file, fmt, "\n".join(logs)
+
+        raise RuntimeError(
+            "Failed to export SolidWorks 3D model to GLB, STEP, or STL.\n" + "\n".join(logs)
+        )
+    finally:
+        timer.cancel()
+        if sw is not None:
+            try:
+                if model is not None:
+                    sw.CloseDoc(model.GetTitle())
+            except Exception:
+                pass
+            try:
+                sw.CloseAllDocuments(True)
+            except Exception:
+                pass
+        try:
+            pythoncom.CoUninitialize()
+        except Exception:
+            pass
