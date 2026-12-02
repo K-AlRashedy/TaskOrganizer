@@ -40,6 +40,9 @@ class UserModel {
   bool get isSupervisor => isAdmin || isEngineer || isManager;
   bool get canAccessReports => isAdmin || isEngineer || isManager;
   bool get canViewQrSetup => isAdmin || isEngineer;
+  bool get canUploadDocuments => isAdmin || isEngineer || isManager;
+  bool get canReviewDocuments => isAdmin || isManager;
+  bool get canRequestDocumentChanges => isAdmin || isEngineer || isManager;
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final first = (json['first_name'] ?? '').toString();

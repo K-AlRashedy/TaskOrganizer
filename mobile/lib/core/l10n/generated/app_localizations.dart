@@ -1423,6 +1423,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Something went wrong. Please try again.'**
   String get errorGeneric;
+
+  /// No description provided for @tabDocuments.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get tabDocuments;
+
+  /// No description provided for @docNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New Document'**
+  String get docNew;
+
+  /// No description provided for @docUploadVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload New Version'**
+  String get docUploadVersion;
+
+  /// No description provided for @docEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No design documents yet'**
+  String get docEmptyTitle;
+
+  /// No description provided for @docEmptySub.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload SolidWorks (.SLDPRT, .SLDASM, .SLDDRW), AutoCAD (.DWG, .DXF), STEP, GLB, or PDF files for QA review.'**
+  String get docEmptySub;
+
+  /// No description provided for @docTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Document Title'**
+  String get docTitle;
+
+  /// No description provided for @docCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing / Part Code (Optional)'**
+  String get docCode;
+
+  /// No description provided for @docDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Engineering Notes / Specs'**
+  String get docDescription;
+
+  /// No description provided for @docChangeSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Version Summary / What Changed'**
+  String get docChangeSummary;
+
+  /// No description provided for @docPackAndGoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tip: For SolidWorks assemblies (.SLDASM) & drawings (.SLDDRW), upload a Pack-and-Go .ZIP so referenced parts are included.'**
+  String get docPackAndGoHint;
+
+  /// No description provided for @docPickFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Select CAD / Design File'**
+  String get docPickFile;
+
+  /// No description provided for @docUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading...'**
+  String get docUploading;
+
+  /// No description provided for @docDownloadShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Download / Share Original'**
+  String get docDownloadShare;
+
+  /// No description provided for @qaApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get qaApprove;
+
+  /// No description provided for @qaRequestChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Request Changes'**
+  String get qaRequestChanges;
+
+  /// No description provided for @qaDecisionNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Review Note / Feedback'**
+  String get qaDecisionNote;
+
+  /// No description provided for @qaPendingReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending Review'**
+  String get qaPendingReview;
+
+  /// No description provided for @qaApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get qaApproved;
+
+  /// No description provided for @qaChangesRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes Requested'**
+  String get qaChangesRequested;
+
+  /// No description provided for @qaSuperseded.
+  ///
+  /// In en, this message translates to:
+  /// **'Superseded'**
+  String get qaSuperseded;
+
+  /// No description provided for @qaOpenCrs.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Change Requests'**
+  String get qaOpenCrs;
+
+  /// No description provided for @docOpenStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Open 3D/2D Studio'**
+  String get docOpenStudio;
 }
 
 class _AppLocalizationsDelegate

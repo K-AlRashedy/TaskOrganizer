@@ -25,6 +25,7 @@ class _NotificationsSheetBody extends ConsumerWidget {
   const _NotificationsSheetBody();
 
   IconData _iconForEvent(String eventType) {
+    if (eventType.startsWith('DOC_')) return Icons.architecture_rounded;
     if (eventType.startsWith('CHAT_')) return Icons.chat_rounded;
     if (eventType.contains('DELETED')) return Icons.delete_outline_rounded;
     if (eventType.startsWith('PROJECT_')) return Icons.folder_rounded;
@@ -37,6 +38,9 @@ class _NotificationsSheetBody extends ConsumerWidget {
   }
 
   Color _colorForEvent(String eventType) {
+    if (eventType == 'DOC_APPROVED') return AppColors.success;
+    if (eventType == 'DOC_CHANGES_REQUESTED') return AppColors.danger;
+    if (eventType.startsWith('DOC_')) return AppColors.primaryBlue;
     if (eventType == 'CHAT_GROUP') return AppColors.success;
     if (eventType == 'CHAT_DIRECT') return AppColors.indigo;
     if (eventType.contains('DELETED')) return AppColors.danger;

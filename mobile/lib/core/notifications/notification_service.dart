@@ -53,6 +53,12 @@ class AppNotificationItem {
 
   String get flutterRoute {
     if (chatRoomId != null && chatRoomId! > 0) return '/chat/$chatRoomId';
+    final docMatch = RegExp(
+      r'^/projects/(\d+)/documents/(\d+)/',
+    ).firstMatch(linkUrl);
+    if (docMatch != null) {
+      return '/projects/${docMatch.group(1)}/documents/${docMatch.group(2)}';
+    }
     if (projectId != null && projectId! > 0) return '/projects/$projectId';
     if (linkUrl.startsWith('/chat')) return '/chat';
     if (linkUrl.startsWith('/attendance')) return '/attendance';

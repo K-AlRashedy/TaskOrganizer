@@ -43,6 +43,10 @@ dependencies:
   mobile_scanner: ^6.0.2
   qr_flutter: ^4.1.0
 
+  # Design Documents & Embedded 3D/2D CAD Viewer
+  webview_flutter: ^4.10.0
+  file_picker: ^10.3.3
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

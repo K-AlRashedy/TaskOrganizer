@@ -8,6 +8,7 @@ import '../../features/auth/login_screen.dart';
 import '../../features/chat/chat_provider.dart';
 import '../../features/chat/chat_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
+import '../../features/documents/document_viewer_screen.dart';
 import '../../features/projects/project_detail_screen.dart';
 import '../../features/projects/projects_list_screen.dart';
 import '../../features/reports/reports_screen.dart';
@@ -106,6 +107,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
           return ProjectDetailScreen(projectId: id);
+        },
+      ),
+      GoRoute(
+        path: '/projects/:id/documents/:docId',
+        builder: (context, state) {
+          final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+          final docId = int.tryParse(state.pathParameters['docId'] ?? '') ?? 0;
+          final v = int.tryParse(state.uri.queryParameters['v'] ?? '');
+          return DocumentViewerScreen(
+            projectId: id,
+            documentId: docId,
+            initialVersion: v,
+          );
         },
       ),
       GoRoute(

@@ -26,7 +26,7 @@
         annotations: [],
         annFilter: 'all', // 'all' | 'OPEN' | 'RESOLVED' | 'VERIFIED'
         sideTab: 'pins', // 'pins' | 'history' | 'props'
-        sidebarOpen: true,
+        sidebarOpen: window.innerWidth >= 768,
         isDarkTheme: document.documentElement.classList.contains('dark'),
 
         // Viewer state

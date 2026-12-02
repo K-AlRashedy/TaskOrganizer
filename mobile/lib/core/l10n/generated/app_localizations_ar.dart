@@ -700,4 +700,72 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get errorGeneric => 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.';
+
+  @override
+  String get tabDocuments => 'ملفات التصميم';
+
+  @override
+  String get docNew => 'وثيقة تصميم جديدة';
+
+  @override
+  String get docUploadVersion => 'رفع إصدار جديد';
+
+  @override
+  String get docEmptyTitle => 'لا توجد ملفات تصميم حتى الآن';
+
+  @override
+  String get docEmptySub =>
+      'ارفع ملفات SolidWorks (.SLDPRT, .SLDASM, .SLDDRW) أو AutoCAD (.DWG, .DXF) أو STEP/GLB/PDF لبدء المراجعة والاعتماد.';
+
+  @override
+  String get docTitle => 'اسم الرسمة / القطعة';
+
+  @override
+  String get docCode => 'كود اللوحة / القطعة (اختياري)';
+
+  @override
+  String get docDescription => 'ملاحظات هندسية / مواصفات';
+
+  @override
+  String get docChangeSummary => 'ملخص التعديلات في هذا الإصدار';
+
+  @override
+  String get docPackAndGoHint =>
+      'نصيحة: للتجميعات (.SLDASM) ولوحات SolidWorks (.SLDDRW)، يُفضل رفع ملف Pack-and-Go .ZIP لتضمين كل القطع المرتبطة.';
+
+  @override
+  String get docPickFile => 'اختر ملف التصميم الأصلي';
+
+  @override
+  String get docUploading => 'جاري الرفع...';
+
+  @override
+  String get docDownloadShare => 'تحميل / مشاركة الملف الأصلي';
+
+  @override
+  String get qaApprove => 'اعتماد الإصدار';
+
+  @override
+  String get qaRequestChanges => 'رفض وطلب تعديل';
+
+  @override
+  String get qaDecisionNote => 'ملاحظات المراجعة / الاعتماد';
+
+  @override
+  String get qaPendingReview => 'قيد المراجعة';
+
+  @override
+  String get qaApproved => 'معتمد';
+
+  @override
+  String get qaChangesRequested => 'مطلوب تعديل';
+
+  @override
+  String get qaSuperseded => 'نسخة قديمة';
+
+  @override
+  String get qaOpenCrs => 'طلبات تعديل مفتوحة';
+
+  @override
+  String get docOpenStudio => 'فتح العارض الهندسي 3D/2D';
 }

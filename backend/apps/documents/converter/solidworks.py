@@ -1,8 +1,10 @@
 """SolidWorks COM headless converter (3D -> GLB/STEP/STL, Drawing -> Vector PDF)."""
 from __future__ import annotations
 
+import json
 import logging
 import os
+import struct
 import subprocess
 import threading
 from pathlib import Path
@@ -117,6 +119,25 @@ def _open_sw_doc(sw, file_path: Path, doc_type: int, logs: list[str]):
     return model
 
 
+def _is_valid_nonempty_glb(glb_path: Path) -> bool:
+    """SolidWorks headless GLB export can emit an empty 2KB shell when Visible=False."""
+    try:
+        data = glb_path.read_bytes()
+        if len(data) < 28 or data[:4] != b"glTF":
+            return False
+        json_len = struct.unpack("<I", data[12:16])[0]
+        if 20 + json_len > len(data):
+            return False
+        meta = json.loads(data[20 : 20 + json_len].decode("utf-8", errors="ignore"))
+        meshes = meta.get("meshes") or []
+        buffers = meta.get("buffers") or []
+        has_prims = any(bool(m.get("primitives")) for m in meshes if isinstance(m, dict))
+        has_buf = any((b.get("byteLength") or 0) > 0 for b in buffers if isinstance(b, dict))
+        return has_prims and has_buf
+    except Exception:
+        return False
+
+
 def _save_as_with_fallbacks(model, out_path: Path, export_data, logs: list[str]) -> bool:
     import pythoncom
     import win32com.client
@@ -125,12 +146,31 @@ def _save_as_with_fallbacks(model, out_path: Path, export_data, logs: list[str])
     if out_path.exists():
         out_path.unlink(missing_ok=True)
 
+    if export_data is None:
+        try:
+            res = model.SaveAs3(target, 0, 1)
+            if out_path.exists() and out_path.stat().st_size > 0:
+                if out_path.suffix.lower() == ".glb" and not _is_valid_nonempty_glb(out_path):
+                    logs.append("SolidWorks GLB export contained 0 mesh primitives; falling back to STEP.")
+                    out_path.unlink(missing_ok=True)
+                    return False
+                return True
+            logs.append(f"ModelDoc2.SaveAs3({out_path.suffix}) returned {res}")
+        except Exception as exc:
+            logs.append(f"ModelDoc2.SaveAs3({out_path.suffix}) exception: {exc}")
+
     err = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
     warn = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+    disp_none = win32com.client.VARIANT(pythoncom.VT_DISPATCH, None)
+    exp_arg = export_data if export_data is not None else disp_none
     try:
         # swSaveAsCurrentVersion = 0, swSaveAsOptions_Silent = 1
-        ok = bool(model.Extension.SaveAs3(target, 0, 1, export_data, None, err, warn))
+        ok = bool(model.Extension.SaveAs3(target, 0, 1, exp_arg, disp_none, err, warn))
         if ok and out_path.exists() and out_path.stat().st_size > 0:
+            if out_path.suffix.lower() == ".glb" and not _is_valid_nonempty_glb(out_path):
+                logs.append("SolidWorks GLB export contained 0 mesh primitives; falling back to STEP.")
+                out_path.unlink(missing_ok=True)
+                return False
             return True
         logs.append(
             f"Extension.SaveAs3({out_path.suffix}) returned ok={ok}, err={err.value}, warn={warn.value}"
@@ -139,18 +179,11 @@ def _save_as_with_fallbacks(model, out_path: Path, export_data, logs: list[str])
         logs.append(f"Extension.SaveAs3({out_path.suffix}) exception: {exc}")
 
     try:
-        ok = bool(model.Extension.SaveAs(target, 0, 1, export_data, err, warn))
-        if ok and out_path.exists() and out_path.stat().st_size > 0:
-            return True
-        logs.append(
-            f"Extension.SaveAs({out_path.suffix}) returned ok={ok}, err={err.value}, warn={warn.value}"
-        )
-    except Exception as exc:
-        logs.append(f"Extension.SaveAs({out_path.suffix}) exception: {exc}")
-
-    try:
         res = model.SaveAs3(target, 0, 1)
         if out_path.exists() and out_path.stat().st_size > 0:
+            if out_path.suffix.lower() == ".glb" and not _is_valid_nonempty_glb(out_path):
+                out_path.unlink(missing_ok=True)
+                return False
             return True
         logs.append(f"ModelDoc2.SaveAs3({out_path.suffix}) returned {res}")
     except Exception as exc:

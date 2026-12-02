@@ -18,6 +18,7 @@ import '../../core/widgets/responsive_layout.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
 import '../../core/widgets/ui_kit.dart';
 import '../auth/auth_provider.dart';
+import '../documents/project_documents_tab.dart';
 import 'photo_gallery_viewer.dart';
 import 'projects_provider.dart';
 
@@ -167,6 +168,10 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                                     label:
                                         '${l10n.tabTimeline} (${bundle.updates.length})',
                                   ),
+                                  (
+                                    value: 2,
+                                    label: l10n.tabDocuments,
+                                  ),
                                 ],
                                 selected: _wideRightTab,
                                 onChanged: (v) =>
@@ -180,7 +185,15 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                       Expanded(
                         child: _wideRightTab == 0
                             ? _TasksTab(bundle: bundle, compactBottom: true)
-                            : _TimelineTab(bundle: bundle, compactBottom: true),
+                            : _wideRightTab == 1
+                                ? _TimelineTab(
+                                    bundle: bundle,
+                                    compactBottom: true,
+                                  )
+                                : ProjectDocumentsTab(
+                                    projectId: bundle.project.id,
+                                    compactBottom: true,
+                                  ),
                       ),
                     ],
                   ),
@@ -193,12 +206,14 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     }
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: titleWidget,
           actions: const [ConnectionStatusPill(showAvatar: false)],
           bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             labelColor: AppColors.primaryBlue,
             unselectedLabelColor: AppColors.textSecondary(isDark),
             indicatorColor: AppColors.primaryBlue,
@@ -212,6 +227,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
               Tab(text: l10n.tabOverview),
               Tab(text: l10n.tabTasks),
               Tab(text: l10n.tabTimeline),
+              Tab(text: l10n.tabDocuments),
             ],
           ),
         ),
@@ -259,6 +275,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
               _OverviewTab(bundle: bundle),
               _TasksTab(bundle: bundle),
               _TimelineTab(bundle: bundle),
+              ProjectDocumentsTab(projectId: bundle.project.id),
             ],
           ),
         ),

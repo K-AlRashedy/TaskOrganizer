@@ -697,4 +697,72 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorGeneric => 'Something went wrong. Please try again.';
+
+  @override
+  String get tabDocuments => 'Documents';
+
+  @override
+  String get docNew => 'New Document';
+
+  @override
+  String get docUploadVersion => 'Upload New Version';
+
+  @override
+  String get docEmptyTitle => 'No design documents yet';
+
+  @override
+  String get docEmptySub =>
+      'Upload SolidWorks (.SLDPRT, .SLDASM, .SLDDRW), AutoCAD (.DWG, .DXF), STEP, GLB, or PDF files for QA review.';
+
+  @override
+  String get docTitle => 'Document Title';
+
+  @override
+  String get docCode => 'Drawing / Part Code (Optional)';
+
+  @override
+  String get docDescription => 'Engineering Notes / Specs';
+
+  @override
+  String get docChangeSummary => 'Version Summary / What Changed';
+
+  @override
+  String get docPackAndGoHint =>
+      'Tip: For SolidWorks assemblies (.SLDASM) & drawings (.SLDDRW), upload a Pack-and-Go .ZIP so referenced parts are included.';
+
+  @override
+  String get docPickFile => 'Select CAD / Design File';
+
+  @override
+  String get docUploading => 'Uploading...';
+
+  @override
+  String get docDownloadShare => 'Download / Share Original';
+
+  @override
+  String get qaApprove => 'Approve';
+
+  @override
+  String get qaRequestChanges => 'Request Changes';
+
+  @override
+  String get qaDecisionNote => 'Review Note / Feedback';
+
+  @override
+  String get qaPendingReview => 'Pending Review';
+
+  @override
+  String get qaApproved => 'Approved';
+
+  @override
+  String get qaChangesRequested => 'Changes Requested';
+
+  @override
+  String get qaSuperseded => 'Superseded';
+
+  @override
+  String get qaOpenCrs => 'Open Change Requests';
+
+  @override
+  String get docOpenStudio => 'Open 3D/2D Studio';
 }
