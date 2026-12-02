@@ -44,8 +44,8 @@
   </div>
 
   <!-- Top QA & Document Bar -->
-  <header class="shrink-0 min-h-14 bg-white dark:bg-[#111827] border-b border-slate-200 dark:border-slate-800 px-3 lg:px-5 py-1.5 flex items-center justify-between gap-2 z-30">
-    <div class="flex items-center gap-2 min-w-0 flex-1">
+  <header class="shrink-0 min-h-14 bg-white dark:bg-[#111827] border-b border-slate-200 dark:border-slate-800 px-3 lg:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2 z-30">
+    <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
       <a
         x-show="!cfg.embedMode"
         :href="cfg.urls.backToProject"
@@ -91,6 +91,8 @@
       <a
         x-show="selectedVersion"
         :href="selectedVersion ? selectedVersion.download_url : '#'"
+        title="{{ t.doc_download_original }}"
+        aria-label="{{ t.doc_download_original }}"
         class="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
       >
         <i data-lucide="download" class="w-3.5 h-3.5 text-[#2563EB]"></i>
@@ -101,6 +103,8 @@
       <button
         x-show="cfg.permissions.canUpload"
         type="button"
+        title="{{ t.doc_upload_version }}"
+        aria-label="{{ t.doc_upload_version }}"
         @click="uploadModalOpen = true"
         class="h-8 px-3 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
       >
@@ -113,6 +117,8 @@
         <div class="flex items-center gap-1.5">
           <button
             type="button"
+            title="{{ t.qa_request_changes }}"
+            aria-label="{{ t.qa_request_changes }}"
             @click="openReviewModal('REJECT')"
             class="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
           >
@@ -122,7 +128,8 @@
           <button
             type="button"
             :disabled="!canApproveNow"
-            :title="!canApproveNow ? '{{ t.qa_approve_blocked_open_cr|escapejs }}' : ''"
+            :title="!canApproveNow ? '{{ t.qa_approve_blocked_open_cr|escapejs }}' : '{{ t.qa_approve|escapejs }}'"
+            aria-label="{{ t.qa_approve }}"
             @click="openReviewModal('APPROVE')"
             class="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5"
           >
@@ -132,11 +139,11 @@
         </div>
       </template>
 
-      <button type="button" @click="toggleTheme()" class="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800">
+      <button type="button" @click="toggleTheme()" title="Theme" aria-label="Toggle theme" class="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800">
         <i data-lucide="sun-moon" class="w-4 h-4"></i>
       </button>
 
-      <button type="button" @click="sidebarOpen = !sidebarOpen" class="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
+      <button type="button" @click="sidebarOpen = !sidebarOpen" title="Panel" aria-label="Toggle panel" class="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
         <i data-lucide="panel-right" class="w-4 h-4"></i>
       </button>
     </div>
@@ -222,7 +229,7 @@
             <span>{{ t.viewer_preparing }}</span>
           </div>
         </div>
-        <div x-show="viewerError" class="absolute top-4 start-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold shadow-lg" x-text="viewerError"></div>
+        <div x-show="viewerError" class="absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold shadow-lg" x-text="viewerError"></div>
 
         <!-- 2D CAD Sheet Tabs & Coordinate Readout -->
         <div x-show="isCad2DFormat" class="absolute top-3 start-3 z-10 flex items-center gap-1.5 flex-wrap">
@@ -292,7 +299,7 @@
         </div>
 
         <!-- Floating Bottom CAD Toolbar -->
-        <div class="absolute bottom-3 start-1/2 -translate-x-1/2 z-20 max-w-[96%] overflow-x-auto bg-white/95 dark:bg-[#111827]/95 backdrop-blur border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
+        <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[96%] overflow-x-auto bg-white/95 dark:bg-[#111827]/95 backdrop-blur border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
           <!-- 3D Toolbar Controls -->
           <template x-if="is3DFormat">
             <div class="flex items-center gap-1">
@@ -386,7 +393,7 @@
     <!-- Right Side Drawer: QA Pins, Version History, Properties -->
     <aside
       x-show="sidebarOpen"
-      class="w-80 sm:w-96 shrink-0 bg-white dark:bg-[#111827] border-s border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden z-20"
+      class="fixed md:static inset-y-14 md:inset-y-0 end-0 w-80 sm:w-96 shrink-0 bg-white dark:bg-[#111827] border-s border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden shadow-2xl md:shadow-none z-30 md:z-20"
     >
       <div class="shrink-0 border-b border-slate-200 dark:border-slate-800 px-3 flex items-center gap-4 text-xs font-bold">
         <button

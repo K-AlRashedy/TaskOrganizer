@@ -49,6 +49,12 @@ def _get_sw_app(logs: list[str]):
         sw.CommandInProgress = True
     except Exception:
         pass
+    try:
+        # Configure STEP AP214 + Appearances (swStepAP=75, swStepExportAppearances=787)
+        sw.SetUserPreferenceIntegerValue(75, 214)
+        sw.SetUserPreferenceToggle(787, True)
+    except Exception:
+        pass
 
     pid = None
     try:
@@ -255,10 +261,16 @@ def export_solidworks(
                 return out_pdf, "PDF", "\n".join(logs)
             raise RuntimeError("Failed to export SolidWorks Drawing to PDF.\n" + "\n".join(logs))
 
-        # 3D Part / Assembly -> try GLB first (preserves colors & hierarchy), then STEP, then STL
+        # 3D Part / Assembly -> STEP AP214 first (exact B-rep + colors + assembly parts via occt-import-js),
+        # then GLB, then STL as fallbacks.
+        try:
+            sw.SetUserPreferenceIntegerValue(75, 214)
+            sw.SetUserPreferenceToggle(787, True)
+        except Exception:
+            pass
         candidates = [
-            (dest / f"{src.stem}.glb", "GLB"),
             (dest / f"{src.stem}.step", "STEP"),
+            (dest / f"{src.stem}.glb", "GLB"),
             (dest / f"{src.stem}.stl", "STL"),
         ]
         for out_file, fmt in candidates:

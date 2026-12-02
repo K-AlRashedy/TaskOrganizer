@@ -181,6 +181,10 @@ export function create3DViewer(container, overlayLayer, config) {
           mat.needsUpdate = true;
         });
       }
+      edgeLines.forEach((line) => {
+        line.material.clippingPlanes = [];
+        line.material.needsUpdate = true;
+      });
       return;
     }
     renderer.localClippingEnabled = true;
@@ -207,6 +211,10 @@ export function create3DViewer(container, overlayLayer, config) {
         mat.needsUpdate = true;
       });
     }
+    edgeLines.forEach((line) => {
+      line.material.clippingPlanes = [clipPlane];
+      line.material.needsUpdate = true;
+    });
   }
 
   function tweenCamera(targetPos, targetLook) {
